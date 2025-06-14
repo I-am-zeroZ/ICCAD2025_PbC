@@ -1,57 +1,17 @@
-# Xplace: An Extremely Fast and Extensible Global Placement Framework
-
-## News 🚀
-We are thrilled to release [Xplace 3.0](https://dl.acm.org/doi/10.1145/3676536.3676803) with timing optimization additional to [Xplace 2.0](https://ieeexplore.ieee.org/abstract/document/10373583) and [Xplace 1.0](https://dl.acm.org/doi/abs/10.1145/3489517.3530485), this version supports the following new features:
-
-- Implement a GPU-accelerated timer.
-- Implement an extremely fast GPU-accelerated timing-driven placement algorithm Xplace-Timing.
-
-Please check our [ICCAD paper](https://dl.acm.org/doi/pdf/10.1145/3676536.3676803) for more details about **Xplace-Timing**.
-
-## About Xplace
-Xplace is a fast and extensible GPU-accelerated global placement framework developed by the research team supervised by Prof. Evangeline F. Y. Young at The Chinese University of Hong Kong (CUHK). It achieves around 3x speedup per GP iteration compared to DREAMPlace and shows high extensibility.
-
-
-As shown in the following figure, Xplace framework is built on top of PyTorch and consists of several independent modules. One can easily extend Xplace by applying scheduling techniques, gradient functions, new placement metrics, and so on.
-
-<div align="center">
-  <img src="img/xplace_overview.png" width="300"/>
-</div>
-
-More details are in the following paper:
-
-Lixin Liu, Bangqi Fu, Martin D. F. Wong, and Evangeline F. Y. Young. "[Xplace: an extremely fast and extensible global placement framework](https://doi.org/10.1145/3489517.3530485)". In Proceedings of the 59th ACM/IEEE Design Automation Conference (DAC '22). Association for Computing Machinery, New York, NY, USA, 1309–1314. 
-
-Lixin Liu, Bangqi Fu, Shiju Lin, Jinwei Liu, Evangeline F.Y. Young, Martin D.F. Wong. "[Xplace: An Extremely Fast and Extensible Placement Framework](https://ieeexplore.ieee.org/document/10373583)". In IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems (TCAD), doi: 10.1109/TCAD.2023.3346291.
-
-Bangqi Fu, Lixin Liu, Martin D. F. Wong, and Evangeline F. Y. Young. "[Hybrid Modeling and Weighting for Timing-driven Placement with Efficient Calibration](https://dl.acm.org/doi/10.1145/3676536.3676803)". In Proceedings of the 43rd IEEE/ACM International Conference on Computer-Aided Design (ICCAD '24). Association for Computing Machinery, New York, NY, USA, Article 22, 1–9.
-
-(For the Xplace-NN, please refer to branch [neural](https://github.com/cuhk-eda/Xplace/tree/neural))
-
-- [1. How to Build](#1-how-to-build)
-  * [1.1. Dependencies](#11-dependencies)
-- [2. How to Run](#2-how-to-run)
-  * [2.1. Data Preparation](#21-data-preparation)
-  * [2.2. Run Placement Flow](#22-run-placement-flow)
-  * [2.3. Run Your Own Design](#23-run-your-own-design)
-  * [2.4. Placement Parameters](#24-placement-parameters)
-- [3. Other Features](#3-other-features)
-  * [3.1. Standalone Timer Mode](#31-standalone-timer-mode)
-  * [3.2. GPU-accelerated Place and Global Route Flow](#32-gpu-accelerated-place-and-global-route-flow)
-  * [3.3. Evaluate the Routability of Placement Solution](#33-evaluate-the-routability-of-placement-solution)
-  * [3.4. Load Design from Preprocessed File](#34-load-design-from-preprocessed-file)
-- [4. Citation](#4-citation)
-- [5. Contact](#5-contact)
-- [6. License](#6-license)
+# ICCAD 2025 PC: Xplace Experiments
+Xplace: An Extremely Fast and Extensible Global Placement Framework from https://github.com/cuhk-eda/Xplace.
 
 ## 1. How to Build
 **Step 1**: Clone the Xplace repository. We'll call the directory that you cloned Xplace as `$XPLACE_HOME`.
 ```bash
+docker run --gpus 1 -it -v $(pwd):/Xplace samuel21119/iccad2025:cuda
+cd /Xplace
+umask 000
 git clone --recursive https://github.com/cuhk-eda/Xplace
 ```
 **Step 2**: Build the shared libraries used in Xplace.
 ```bash
-cd $XPLACE_HOME
+pip3 install -r requirements.txt
 mkdir build && cd build
 cmake -DPYTHON_EXECUTABLE=$(which python) ..
 make -j40 && make install
@@ -69,6 +29,17 @@ make -j40 && make install
 
 ## 2. How to Run
 ### 2.1. Data Preparation 
+For `ICCAD2025` test case, create the following directories and make sure all ASAP7 files are copied:
+```
+/Xplace/data/raw/iccad2025/
+├── aes_cipher_top
+└── ASAP7
+    ├── LEF
+    ├── LIB
+    └── techlef
+```
+
+
 The following script will automatically download `ispd2005`, `ispd2015`, `iccad2019`, `ispd2018`, and `ispd2019` benchmarks in `./data/raw`. It also preprocesses `ispd2015` benchmark to fix some errors. Note that Innovus® can run detailed routing on this fixed `ispd2015`.
 ```bash
 cd $XPLACE_HOME/data
@@ -76,6 +47,12 @@ cd $XPLACE_HOME/data
 ```
 
 ### 2.2. Run Placement Flow
+- To run GP + DP + Timing Opt for ICCAD2025 dataset:
+```bash
+# run iccad 2025 aes_cipher
+python3 main.py --dataset iccad2025 --design_name asc_cipher_top --timing_opt True
+```
+
 - To run GP + DP flow for ISPD2005 dataset:
 ```bash
 # only run adaptec1
