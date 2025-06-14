@@ -416,7 +416,7 @@ bool Database::writeComponents(std::ofstream& ofs) {
 #else
         std::ofstream& oss = ofs;
 #endif
-        oss << "   - " << cell->name() << " " << cell->ctype()->name << std::endl;
+        oss << "   - " << expand_name(cell->name()) << " " << cell->ctype()->name << std::endl;
         // ofs << "   - " << cell->name() << " " << cell->ctype()->name <<
         // std::endl;
         if (cell->fixed()) {
