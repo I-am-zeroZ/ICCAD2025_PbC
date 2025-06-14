@@ -15,6 +15,7 @@ def find_benchmark(dataset_root, benchmark):
         "ispd2018": os.path.join(dataset_root, "ispd2018"),
         "iccad2015": os.path.join(dataset_root, "iccad2015"),
         "iccad2015.ot": os.path.join(dataset_root, "iccad2015.ot"),
+        "iccad2025": os.path.join(dataset_root, "iccad2025")
     }
     root = bm_to_root[benchmark]
     all_designs = [i for i in os.listdir(root) if os.path.isdir(os.path.join(root, i))]
@@ -40,6 +41,8 @@ def get_single_design_params(dataset_root, benchmark, design_name, placement=Non
         return single_ispd2018(dataset_root, design_name, placement)
     elif benchmark.startswith("iccad2015"):
         return single_iccad2015(dataset_root, benchmark, design_name, placement)
+    elif benchmark == "iccad2025":
+        return single_iccad2025(dataset_root, design_name, placement)
     else:
         raise NotImplementedError("benchmark %s is not found" % benchmark)
 
@@ -197,6 +200,29 @@ def single_iccad2015(dataset_root, benchmark, design_name, placement=None):
     }
     return params
 
+
+def single_iccad2025(dataset_root, design_name, placement=None):
+    # configuration
+    benchmark = "iccad2025"
+    root, all_designs = find_benchmark(dataset_root, benchmark)
+    if design_name not in all_designs:
+        raise ValueError("Design Name %s should in %s" % (design_name, all_designs))
+    # fine all lef in banchmark/ASAP7/LEF
+    # lefs = [os.path.join(root, "ASAP7", "LEF", i) for i in os.listdir(os.path.join(root, "ASAP7", "LEF")) if i.endswith(".lef")]
+    # lefs.append(os.path.join(root, "ASAP7", "techlef", "asap7_tech_1x_201209.lef"))
+    # lefs.append(os.path.join(root, design_name, f"{design_name}.lef"))
+    libs = [os.path.join(root, "ASAP7", "LIB", i) for i in os.listdir(os.path.join(root, "ASAP7", "LIB")) if i.endswith(".lib")]
+    params = {
+        "benchmark": benchmark,
+        "cell_lef": "%s/%s/%s.lef" % (root, design_name, design_name),
+        "tech_lef": "%s/ASAP7/techlef/asap7_tech_1x_201209.lef" % (root),
+        "libs": libs,
+        "def": "%s/%s/%s.def" % (root, design_name, design_name),
+        "verilog": "%s/%s/%s.v" % (root, design_name, design_name),
+        "sdc": "%s/%s/%s.sdc" % (root, design_name, design_name),
+        "design_name": design_name,
+    }
+    return params
 
 def get_custom_design_params(args):
     params = dict(
