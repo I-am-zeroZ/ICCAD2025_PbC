@@ -383,9 +383,9 @@ void update_timing_cuda(index_type *level_list,
                                                                                   clock_period,
                                                                                   d_allocator);
 
-        cudaDeviceSynchronize();
+        // cudaDeviceSynchronize();
     }
-    cudaDeviceSynchronize();
+    // cudaDeviceSynchronize();
 
     for (int i = level_list_end_cpu.size() - 3; i >= 0; i--) {
         int num_pins_level = level_list_end_cpu[i + 1] - level_list_end_cpu[i];
@@ -412,7 +412,7 @@ void update_timing_cuda(index_type *level_list,
                                                                                                                   clock_period,
                                                                                                                   d_allocator);
 
-        cudaDeviceSynchronize();
+        // cudaDeviceSynchronize();
     }
     cudaDeviceSynchronize();
 }
