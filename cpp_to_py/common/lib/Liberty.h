@@ -79,6 +79,8 @@ public:
     unordered_map<string, LutTemplate *> lut_templates_;
     unordered_map<string, LibertyCell *> lib_cells_;
 
+    unordered_map<string, vector<string>> lib_cells_base_type2sizes_; // AOI22x1_ASAP7_75t_L -> AOI22, ASAP7_75t_L
+
     LutTemplate *get_lut_template(const string &);
     LibertyCell *get_cell(const std::string &name);
     void read(const string &file);

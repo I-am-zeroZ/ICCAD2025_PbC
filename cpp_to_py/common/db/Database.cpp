@@ -123,6 +123,29 @@ void Database::load() {
         def_read = true;
     }
 
+    for (auto &single_cell : name_cells) {
+        std::cout << "cell name: " << single_cell.first << std::endl;
+        std::cout << "cell type: " << single_cell.second->ctype()->name << std::endl;
+        // get first string before _
+        auto cell_base_type = get_cell_base_type(single_cell.second->ctype()->name);
+        string cell_base_name = std::get<0>(cell_base_type) + std::get<1>(cell_base_type);
+        std::cout << "cell base name: " << cell_base_name << std::endl;
+        auto &cell_sizes = cell_libs_[gt::MIN]->lib_cells_base_type2sizes_[cell_base_name];
+        std::cout << "Cell # sizes: " << cell_sizes.size() << "\n";
+        for (auto &size : cell_sizes) {
+            string query_cell_name =  std::get<0>(cell_base_type) + size + std::get<1>(cell_base_type);
+            auto &power_list = cell_libs_[gt::MIN]->lib_cells_[query_cell_name]->leakage_powers_;
+            float max_power = 0;
+            for (auto &power : power_list) {
+                max_power = std::max(max_power, power);
+            }
+            for (int i = size.length(); i < 5; i++) { std::cout << " "; }
+            std::cout << size << " mx power: " << std::fixed << std::setprecision(1) << max_power << "\n";
+        }
+        std::cout << std::endl;
+        std::cout << "--------------------------------" << std::endl;
+    }
+
     if (setting.Size != "") {
         readSize(setting.Size);
     }
