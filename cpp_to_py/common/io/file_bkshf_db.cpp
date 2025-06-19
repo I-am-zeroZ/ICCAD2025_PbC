@@ -1117,7 +1117,7 @@ bool Database::writeBSPl(const std::string& file) {
         return false;
     }
     fs << "UCLA pl 1.0\n";
-    fs << "# User   : Chinese University of Hong Kong\n\n";
+    fs << "# User   : National Yang-Ming Chiao-Tung University\n\n";
     for (auto cell : this->cells) {
         fs << '\t' << std::left << std::setw(60) << cell->name() << std::right << std::setw(8) << cell->lx() / siteW
            << std::setw(8) << cell->ly() / siteW << " : N";

@@ -179,7 +179,7 @@ public:
     void load();
     void setup();  // call after read
     void reset();
-    void save(const std::string& given_prefix);
+    void save(const std::string_view given_prefix, const std::string_view format);
 
     /* defined in io/file_lefdef_db.cpp */
 public:

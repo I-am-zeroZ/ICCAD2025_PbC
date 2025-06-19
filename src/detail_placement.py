@@ -617,7 +617,11 @@ def write_placement(node_pos, gpdb, id, data: PlaceData, args, logger):
         data.write_pl(node_pos, prefix)
     else:
         commit_node_pos_to_gpdb(node_pos, gpdb, data)
-        gpdb.write_placement(prefix)
+        user_format = args.write_placement_format
+        if user_format != "":
+            gpdb.write_placement(prefix, user_format)
+        else:
+            gpdb.write_placement(prefix)
     logger.info("Write placement in %s. Time: %.4f" % (prefix, time.time() - start_write_time))
     return prefix
 

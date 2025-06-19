@@ -227,21 +227,32 @@ void Database::clearDesign() {
     }
 }
 
-void Database::save(const std::string& given_prefix) {
+void Database::save(const std::string_view given_prefix, const std::string_view format) {
     std::string filename;
+    std::string_view format_write(setting.Format);
+    if (format != "") {
+        if (format == "bookshelf" || format == "lefdef") {
+            format_write = format;
+        } else {
+            std::cout << "[Warning] Cannot save placement! filename: " << filename << " format: " << setting.Format
+                  << std::endl;
+            std::cout << "[Warning] Use default format: " << setting.Format << std::endl;
+        }
+    }
+    
     if (given_prefix != "") {
         filename = given_prefix;
-        if (setting.Format == "bookshelf") {
+        if (format_write == "bookshelf") {
             filename += ".pl";
-        } else if (setting.Format == "lefdef") {
+        } else if (format_write == "lefdef") {
             filename += ".def";
         }
     } else {
         filename = setting.OutputFile;
     }
-    if (setting.Format == "bookshelf" && filename != "") {
+    if (format_write == "bookshelf" && filename != "") {
         writeBSPl(filename);
-    } else if (setting.Format == "lefdef" && filename != "") {
+    } else if (format_write == "lefdef" && filename != "") {
         writeICCAD2017(setting.DefFile, filename);
     } else {
         std::cout << "[Error] Cannot save placement! filename: " << filename << " format: " << setting.Format
