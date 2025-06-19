@@ -250,8 +250,17 @@ void Database::save(const std::string_view given_prefix, const std::string_view 
     } else {
         filename = setting.OutputFile;
     }
+    // std::cout << "filename: " << filename << std::endl;
+    // std::cout << "format_write: " << format_write << std::endl;
+    // std::cout << "format: " << format << std::endl;
     if (format_write == "bookshelf" && filename != "") {
-        writeBSPl(filename);
+        if (setting.Format == "lefdef" && format_write == "bookshelf") {
+            logger.warning("Convert placement from lefdef to bookshelf format with siteW = 1.");
+            std::cout << "Convert placement from lefdefto bookshelf format with siteW = 1." << std::endl;
+            writeBSPl(filename, 1);
+        } else {
+            writeBSPl(filename);
+        }
     } else if (format_write == "lefdef" && filename != "") {
         writeICCAD2017(setting.DefFile, filename);
     } else {
