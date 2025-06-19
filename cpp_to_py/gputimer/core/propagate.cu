@@ -4,6 +4,9 @@
 
 namespace gt {
 
+#define THREADS_PER_PIN 8
+#define THREADS_PER_BLOCK 256
+
 __device__ float atomicMax(float *const addr, const float val) {
   if (!isnan(*addr) && *addr >= val) return *addr;
 
@@ -337,11 +340,11 @@ __global__ void propagatePinBack(index_type *level_list,
             // if (threadIdx.y == 0) {
                 from_rats[internal_id] = nanf("");
             // }
-            __syncthreads();
+            __syncwarp();
 
             propagateRAT(arc_id, arc_type, from_pin_id, to_pin_id, pinAt, pinRat, arcDelay, timing_arc_id_map, from_rats, d_allocator);
 
-            __syncthreads();
+            __syncwarp();
             // if (threadIdx.y == 0) {
                 const int ti = internal_id;
                 // for (int ti = threadIdx.x; ti < threadIdx.x + 2 * NUM_ATTR; ti++) {
@@ -418,8 +421,8 @@ void update_timing_cuda(index_type *level_list,
         int num_pins_level = level_list_end_cpu[i + 1] - level_list_end_cpu[i];
         index_type level_start_offset = level_list_end_cpu[i];
         // printf("==== level %d ======= %d \n", i, num_pins_level);
-        int threads_per_pin = 8;
-        int threads_per_block = 256;
+        int threads_per_pin = THREADS_PER_PIN;
+        int threads_per_block = THREADS_PER_BLOCK;
         int z_threads = threads_per_block / (2 * NUM_ATTR * threads_per_pin);
         dim3 block(2*NUM_ATTR, threads_per_pin, z_threads);
         int num_blocks = (num_pins_level + z_threads - 1) / z_threads;
@@ -456,8 +459,8 @@ void update_timing_cuda(index_type *level_list,
         int num_pins_level = level_list_end_cpu[i + 1] - level_list_end_cpu[i];
         index_type level_start_offset = level_list_end_cpu[i];
         // printf("==== level %d ======= %d \n", i, num_pins_level);
-        int threads_per_pin = 8;
-        int threads_per_block = 256;
+        int threads_per_pin = THREADS_PER_PIN;
+        int threads_per_block = THREADS_PER_BLOCK;
         int z_threads = threads_per_block / (2 * NUM_ATTR * threads_per_pin);
         dim3 block(2*NUM_ATTR, threads_per_pin, z_threads);
         int num_blocks = (num_pins_level + z_threads - 1) / z_threads;
