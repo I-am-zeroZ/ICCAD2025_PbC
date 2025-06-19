@@ -260,7 +260,7 @@ public:
     std::vector<index_type> getIONets();
 
     // Write Placement
-    void writePlacement(const std::string& given_prefix = "");
+    void writePlacement(const std::string& given_prefix = "", const std::string& format = "");
     void writeNetlist(const std::string& given_prefix = "");
 };
 

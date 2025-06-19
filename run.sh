@@ -1,0 +1,32 @@
+#!/bin/bash
+DATASET="iccad2025"
+DIR="data/raw/${DATASET}"
+if [ -z "$1" ]; then
+    echo "Usage: $0 <path-to-design> <path-to-ASAP7>"
+    exit 1
+fi
+
+DESIGN_PATH=$1
+ASAP7_PATH=$2
+
+# Copy to desired location
+# if DIR exists, remove it
+if [ -d "$DIR" ]; then
+    rm -rf $DIR
+fi
+mkdir -p $DIR
+cp -r $DESIGN_PATH $DIR/
+cp -r $ASAP7_PATH $DIR/
+
+DESIGN_NAME=$(basename $DESIGN_PATH)
+EXP_ID=${DESIGN_NAME}_eval
+# Run ASAP7
+python3 main.py --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --write_placement_format "bookshelf" --exp_id $EXP_ID
+
+# TODO: copy back the output file
+echo ""
+echo ""
+echo "========================================================="
+echo "Evaluation results are saved in: result/${EXP_ID}/output/placement_${DESIGN_NAME}_dp.pl"
+echo "========================================================="
+echo ""

@@ -82,14 +82,17 @@ def get_option():
     # placement output
     parser.add_argument('--draw_placement', type=str2bool, default=False, help='draw placement') 
     parser.add_argument('--write_placement', type=str2bool, default=True, help='write placement result') 
+    parser.add_argument('--write_placement_format', type=str, default="", help='write placement result format') 
     parser.add_argument('--write_global_placement', type=str2bool, default=False, help='write global placement result') 
     parser.add_argument('--output_dir', type=str, default="output", help='output directory') 
     parser.add_argument('--output_prefix', type=str, default="placement", help='prefix of placement output file') 
 
+
     args = parser.parse_args()
 
-    args.exp_id = datetime.datetime.now().strftime('%Y-%m-%d-%H:%M:%S') + args.exp_id
-    args.exp_id = "{}_{}".format(args.exp_id, args.design_name)
+    if args.exp_id == "":
+        args.exp_id = datetime.datetime.now().strftime('%Y-%m-%d-%H:%M:%S') + args.exp_id
+        args.exp_id = "{}_{}".format(args.exp_id, args.design_name)
 
     if args.dataset == "ispd2015":
         print("We haven't yet support fence region in ispd2015, use ispd2015_fix instead")
