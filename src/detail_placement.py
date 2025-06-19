@@ -612,16 +612,13 @@ def write_placement(node_pos, gpdb, id, data: PlaceData, args, logger):
     if not os.path.exists(os.path.dirname(prefix)):
         os.makedirs(os.path.dirname(prefix))
     start_write_time = time.time()
-    if args.write_global_placement and data.dataset_format == "bookshelf":
+    if args.write_global_placement and (data.dataset_format == "bookshelf" or args.write_placement_format == "bookshelf"):
         logger.info("Use python to generate .pl file")
         data.write_pl(node_pos, prefix)
     else:
         commit_node_pos_to_gpdb(node_pos, gpdb, data)
         user_format = args.write_placement_format
-        if user_format != "":
-            gpdb.write_placement(prefix, user_format)
-        else:
-            gpdb.write_placement(prefix)
+        gpdb.write_placement(prefix, user_format)
     logger.info("Write placement in %s. Time: %.4f" % (prefix, time.time() - start_write_time))
     return prefix
 

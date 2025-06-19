@@ -203,6 +203,7 @@ public:
     bool readBSWts(const std::string& file);
     bool readBSPl(const std::string& file);
     bool writeBSPl(const std::string& file);
+    bool writeBSPl(const std::string& file, const int siteW_);
 
     bool readVerilog(const std::string& file);
     bool readVerilog_yy(const std::string &file);
