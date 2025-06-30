@@ -33,6 +33,9 @@
     =========================================================
     ```
 
+To generate runfile using PyInstaller, run `python3 py_install.py` and the generated files are under `dist/`. By default, `build.sh` invokes this command alrealdy.
+
+
 ## 
 Xplace: An Extremely Fast and Extensible Global Placement Framework from https://github.com/cuhk-eda/Xplace.
 

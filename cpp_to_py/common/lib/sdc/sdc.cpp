@@ -21,11 +21,28 @@ std::unique_ptr<char*, std::function<void(char**)>> c_args(const std::vector<std
 }
 
 std::string find_tclsh_path() {
-    const char* meipass = std::getenv("_MEIPASS2");  // PyInstaller sets this if bundled
-    if (meipass) {
-        return std::string(meipass) + "/tclsh";  // bundled tclsh inside the temp folder
+    const char *tclsh_path = std::getenv("TCLSH_PATH");  // bundled tclsh inside the temp folder
+    if (tclsh_path) {
+        return std::string(tclsh_path);
     } else {
         return "/usr/bin/tclsh";  // original system environment
+    }
+    // const char* meipass = std::getenv("_MEIPASS2");  // PyInstaller sets this if bundled
+    // if (meipass) {
+    //     return std::getenv("TCLSH_PATH");  // bundled tclsh inside the temp folder
+    // } else {
+    //     return "/usr/bin/tclsh";  // original system environment
+    // }
+}
+
+std::filesystem::path get_pyinstall_path(const std::filesystem::path relative_path) {
+    const char* meipass = std::getenv("_MEIPASS2");  // PyInstaller sets this if bundled
+    if (meipass) {
+        std::cout << "C++ found _MEIPASS2: " << meipass << std::endl;
+        return std::filesystem::path(meipass) / relative_path;
+    } else {
+        // std::cout << "C++ did NOT find _MEIPASS2." << std::endl;
+        return std::filesystem::current_path() / relative_path;
     }
 }
 
@@ -45,12 +62,12 @@ void SDC::read(const std::filesystem::path& path) {
     else if (cpid == 0) {
 //#define TCLSH_PATH "/usr/bin/tclsh"
         std::string tclsh_path = find_tclsh_path();
-        auto sdc_home = std::filesystem::current_path() / "cpp_to_py" / "common" / "lib" / "sdc";
+        auto sdc_home = get_pyinstall_path(std::filesystem::path("cpp_to_py") / "common" / "lib" / "sdc");
         if (::chdir(sdc_home.c_str()) == -1) {
             logger.error("can't enter into %s", sdc_home.c_str());
             ::exit(EXIT_FAILURE);
         }
-
+        
         //std::vector<std::string> args{TCLSH_PATH, "sdc.tcl", sdc_path.c_str(), sdc_json.c_str()};
         std::vector<std::string> args{tclsh_path, "sdc.tcl", sdc_path.c_str(), sdc_json.c_str()};
 
@@ -79,7 +96,6 @@ void SDC::read(const std::filesystem::path& path) {
                 logger.info("sdc reader continued");
             }
         } while (!WIFEXITED(s) && !WIFSIGNALED(s));
-
         std::ifstream ifs(sdc_json);
 
         logger.infoif(!ifs, "failed to open %s", sdc_json);
