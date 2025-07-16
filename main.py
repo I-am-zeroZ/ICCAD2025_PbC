@@ -1,3 +1,19 @@
+import os
+import sys
+if getattr(sys, 'frozen', False):
+    # Running in a PyInstaller bundle
+    os.environ["_MEIPASS"] = sys._MEIPASS
+    os.environ["_MEIPASS2"] = sys._MEIPASS
+    # resolve the path of tclsh using PATH environment variable $(which tclsh)
+    print("Running in a PyInstaller bundle")
+else:
+    # Running a regular .py script
+    print("Running a regular .py script")
+tclsh_path = os.popen("which tclsh").read().strip()
+print("tclsh_path: ", tclsh_path)
+os.environ["TCLSH_PATH"] = tclsh_path
+# END of ENVSETUP
+
 from utils import *
 from src import run_placement_main, Flute
 
