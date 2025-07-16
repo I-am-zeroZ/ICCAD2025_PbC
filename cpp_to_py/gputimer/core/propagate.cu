@@ -223,7 +223,7 @@ __global__ void propagatePin(index_type *level_list,
                     }
                     float pin_delay = pinAT_LSE[from_pin_id * 2 + (idx2^j)];
                     if (equal(pin_delay, 0.0f) || isnan(pin_delay)) {
-                        pin_delay = pinAt[to_pin_id * NUM_ATTR + idx2 + 2];
+                        pin_delay = pinAt[from_pin_id * NUM_ATTR + idx2 + 2];
                     }
                     float at = pin_delay + arc_delay;
                     pinAT_mx = max(pinAT_mx, at);
@@ -247,7 +247,7 @@ __global__ void propagatePin(index_type *level_list,
                     }
                     float pin_delay = pinAT_LSE[from_pin_id * 2 + (idx2^j)];
                     if (equal(pin_delay, 0.0f) || isnan(pin_delay)) {
-                        pin_delay = pinAt[to_pin_id * NUM_ATTR + idx2 + 2];
+                        pin_delay = pinAt[from_pin_id * NUM_ATTR + idx2 + 2];
                     }
                     float at = pin_delay + arc_delay;
                     // printf("from_pin_id = %d, to_pin_id = %d, arc_type = %d, at = %f, pinAT_mx = %f, arc_delay = %f, pin_delay = %f, exp(...) = %f\n", from_pin_id, to_pin_id, arc_type, at, pinAT_mx, arc_delay, pin_delay, exp((at - pinAT_mx) / LSE_GAMMA));
@@ -273,7 +273,7 @@ __global__ void propagatePin(index_type *level_list,
                     }
                     float pin_delay = pinAT_LSE[from_pin_id * 2 + (idx2^j)];
                     if (equal(pin_delay, 0.0f) || isnan(pin_delay)) {
-                        pin_delay = pinAt[to_pin_id * NUM_ATTR + idx2 + 2];
+                        pin_delay = pinAt[from_pin_id * NUM_ATTR + idx2 + 2];
                     }
                     float at = pin_delay + arc_delay;
                     float weight = (exp((at - pinAT_mx) / LSE_GAMMA) / local_pinAT_LSE) / 2; // divided by 2 due to two transitions
