@@ -3,7 +3,7 @@
 #include "utils.cuh"
 
 namespace gt {
-#define LSE_GAMMA 0.1f
+#define LSE_GAMMA 0.2f
 
 __device__ bool equal(float a, float b) {
     return fabs(a - b) < 1e-6;
@@ -203,39 +203,54 @@ __global__ void propagatePin(index_type *level_list,
         }
         const int idx2 = threadIdx.x & 0b111;
         if (idx2 < 2) {
-            double pinAT_mx = max(pinAt[to_pin_id * NUM_ATTR + idx2 + 2], pinAt[to_pin_id * NUM_ATTR + idx2 + 3]);
-            double local_pinAT_LSE = 0;
-            // for (index_type i = pin_backward_arc_list_end[to_pin_id]; i < pin_backward_arc_list_end[to_pin_id + 1]; i++) {
-            //     index_type arc_id = pin_backward_arc_list[i];
-            //     index_type from_pin_id = timing_arc_from_pin_id[arc_id];
-            //     int arc_type = arc_types[arc_id];
-            //     for (int j = 0; j < arc_type + 1; j++) {
-            //         float delay = arcDelay[arc_id * 2 * NUM_ATTR + (threadIdx.x + j*2) + NUM_ATTR]; // Use late timings
-            //         float at = pinAT_LSE[from_pin_id * 2 + (threadIdx.x^j)] + delay;
-            //         pinAT_mx = max(pinAT_mx, at);
-            //     }
-            // }
+            float pinAT_mx = max(pinAt[to_pin_id * NUM_ATTR + idx2 + 2], pinAt[to_pin_id * NUM_ATTR + idx2 + 3]) * 2;
+            float local_pinAT_LSE = 0;
+            // calculate pinAT_mx
             for (index_type i = pin_backward_arc_list_end[to_pin_id]; i < pin_backward_arc_list_end[to_pin_id + 1]; i++) {
                 index_type arc_id = pin_backward_arc_list[i];
                 index_type from_pin_id = timing_arc_from_pin_id[arc_id];
                 int arc_type = arc_types[arc_id];
                 for (int j = 0; j < arc_type + 1; j++) {
-                    float delay;
+                    float arc_delay;
                     if (arc_type == 0) {
                         // delay = arcDelay[arc_id * 2 * NUM_ATTR + (threadIdx.x + j*2) + NUM_ATTR]; // Use late timings
-                        delay = arcDelay[arc_id * 2 * NUM_ATTR + (idx2*2+(idx2&1)) + NUM_ATTR]; // Use late timings
-                        if (isnan(delay)) {
-                            delay = 0.0f;
-                        }
+                        arc_delay = pinRootDelay[arc_id * NUM_ATTR + idx2 + 2];
                     }else {
-                        delay = pinRootDelay[arc_id * NUM_ATTR + idx2 + 2]; // Use late timings
+                        arc_delay = arcDelay[arc_id * 2 * NUM_ATTR + (idx2 + j*2) + NUM_ATTR]; // Use late timings
                     }
-                    float at = pinAT_LSE[from_pin_id * 2 + (idx2^j)];
-                    if (equal(at, 0.0f) || isnan(at)) {
-                        at = pinAt[to_pin_id * NUM_ATTR + idx2 + 2];
+                    if (isnan(arc_delay)) {
+                        arc_delay = 0.0f;
                     }
-                    at += delay;
-                    // printf("from_pin_id = %d, to_pin_id = %d, arc_type = %d, at = %f, pinAT_mx = %f, delay = %f\n", from_pin_id, to_pin_id, arc_type, at, pinAT_mx, delay);
+                    float pin_delay = pinAT_LSE[from_pin_id * 2 + (idx2^j)];
+                    if (equal(pin_delay, 0.0f) || isnan(pin_delay)) {
+                        pin_delay = pinAt[to_pin_id * NUM_ATTR + idx2 + 2];
+                    }
+                    float at = pin_delay + arc_delay;
+                    pinAT_mx = max(pinAT_mx, at);
+                }
+            }
+            // calculate local_pinAT_LSE
+            for (index_type i = pin_backward_arc_list_end[to_pin_id]; i < pin_backward_arc_list_end[to_pin_id + 1]; i++) {
+                index_type arc_id = pin_backward_arc_list[i];
+                index_type from_pin_id = timing_arc_from_pin_id[arc_id];
+                int arc_type = arc_types[arc_id];
+                for (int j = 0; j < arc_type + 1; j++) {
+                    float arc_delay;
+                    if (arc_type == 0) {
+                        // delay = arcDelay[arc_id * 2 * NUM_ATTR + (threadIdx.x + j*2) + NUM_ATTR]; // Use late timings
+                        arc_delay = pinRootDelay[arc_id * NUM_ATTR + idx2 + 2];
+                    }else {
+                        arc_delay = arcDelay[arc_id * 2 * NUM_ATTR + (idx2 + j*2) + NUM_ATTR]; // Use late timings
+                    }
+                    if (isnan(arc_delay)) {
+                        arc_delay = 0.0f;
+                    }
+                    float pin_delay = pinAT_LSE[from_pin_id * 2 + (idx2^j)];
+                    if (equal(pin_delay, 0.0f) || isnan(pin_delay)) {
+                        pin_delay = pinAt[to_pin_id * NUM_ATTR + idx2 + 2];
+                    }
+                    float at = pin_delay + arc_delay;
+                    // printf("from_pin_id = %d, to_pin_id = %d, arc_type = %d, at = %f, pinAT_mx = %f, arc_delay = %f, pin_delay = %f, exp(...) = %f\n", from_pin_id, to_pin_id, arc_type, at, pinAT_mx, arc_delay, pin_delay, exp((at - pinAT_mx) / LSE_GAMMA));
 
                     local_pinAT_LSE += exp((at - pinAT_mx) / LSE_GAMMA);
                 }
@@ -248,12 +263,38 @@ __global__ void propagatePin(index_type *level_list,
                     float arc_delay;
                     if (arc_type == 0) {
                         // delay = arcDelay[arc_id * 2 * NUM_ATTR + (threadIdx.x + j*2) + NUM_ATTR]; // Use late timings
-                        arc_delay = arcDelay[arc_id * 2 * NUM_ATTR + (idx2*2+(idx2&1)) + NUM_ATTR]; // Use late timings
+                        arc_delay = pinRootDelay[arc_id * NUM_ATTR + idx2 + 2];
+                    }else {
+                        arc_delay = arcDelay[arc_id * 2 * NUM_ATTR + (idx2 + j*2) + NUM_ATTR]; // Use late timings
+                    }
+                    if (isnan(arc_delay)) {
+                        arc_delay = 0.0f;
+                    }
+                    float pin_delay = pinAT_LSE[from_pin_id * 2 + (idx2^j)];
+                    if (equal(pin_delay, 0.0f) || isnan(pin_delay)) {
+                        pin_delay = pinAt[to_pin_id * NUM_ATTR + idx2 + 2];
+                    }
+                    float at = pin_delay + arc_delay;
+                    // printf("from_pin_id = %d, to_pin_id = %d, arc_type = %d, at = %f, pinAT_mx = %f, arc_delay = %f, pin_delay = %f, exp(...) = %f\n", from_pin_id, to_pin_id, arc_type, at, pinAT_mx, arc_delay, pin_delay, exp((at - pinAT_mx) / LSE_GAMMA));
+
+                    local_pinAT_LSE += exp((at - pinAT_mx) / LSE_GAMMA);
+                }
+            }
+            local_pinAT_LSE = max(1.0f, local_pinAT_LSE);
+            for (index_type i = pin_backward_arc_list_end[to_pin_id]; i < pin_backward_arc_list_end[to_pin_id + 1]; i++) {
+                index_type arc_id = pin_backward_arc_list[i];
+                index_type from_pin_id = timing_arc_from_pin_id[arc_id];
+                int arc_type = arc_types[arc_id];
+                for (int j = 0; j < arc_type + 1; j++) {
+                    float arc_delay;
+                    if (arc_type == 0) {
+                        // delay = arcDelay[arc_id * 2 * NUM_ATTR + (threadIdx.x + j*2) + NUM_ATTR]; // Use late timings
+                        arc_delay = pinRootDelay[arc_id * NUM_ATTR + idx2 + 2];
                         if (isnan(arc_delay)) {
                             arc_delay = 0.0f;
                         }
                     }else {
-                        arc_delay = pinRootDelay[arc_id * NUM_ATTR + idx2 + 2]; // Use late timings
+                        arc_delay = arcDelay[arc_id * 2 * NUM_ATTR + (idx2 + j*2) + NUM_ATTR]; // Use late timings
                     }
                     float pin_delay = pinAT_LSE[from_pin_id * 2 + (idx2^j)];
                     if (equal(pin_delay, 0.0f) || isnan(pin_delay)) {
@@ -268,7 +309,7 @@ __global__ void propagatePin(index_type *level_list,
                     // printf("from %d -> to %d, pinAT_LSE_weight[%d][%d] = %f\n", from_pin_id, to_pin_id, arc_id, idx2^j, pinAT_LSE_weight[arc_id * 2 + (idx2^j)]);
                 }
             }
-            local_pinAT_LSE = max(0.0f, pinAT_mx + LSE_GAMMA * log(local_pinAT_LSE));
+            local_pinAT_LSE = max(1.0f, pinAT_mx + LSE_GAMMA * log(local_pinAT_LSE));
             pinAT_LSE[to_pin_id * 2 + idx2] = local_pinAT_LSE;
             // printf("pinAT_LSE[%d][%d] = %f\n", to_pin_id, idx2, local_pinAT_LSE);
             // printf("pinAt[%d][%d] = %f\n", to_pin_id, idx2, pinAt[to_pin_id * NUM_ATTR + idx2 + 2]);
@@ -421,7 +462,7 @@ __global__ void propagatePinBack(index_type *level_list,
                 for (int j = 0; j < 2; j++) {
                     if (pinAT_LSE_weight[arc_id * 2 + j] > 0.0f) {
                         atomicAdd(&pinSlack_grad[from_pin_id * 2 + j], pinSlack_grad[to_pin_id * 2 + idx2] * pinAT_LSE_weight[arc_id * 2 + j]);
-                        printf("from [%d][%d] (slack_grad %f) -> [%d][%d] (slack_grad %f) LSE_weight %f\n", to_pin_id, j, pinSlack_grad[to_pin_id * 2 + j], from_pin_id, idx2, pinSlack_grad[from_pin_id * 2 + j], pinAT_LSE_weight[arc_id * 2 + j]);
+                        // printf("from [%d][%d] (slack_grad %f) -> [%d][%d] (slack_grad %f) LSE_weight %f\n", to_pin_id, j, pinSlack_grad[to_pin_id * 2 + j], from_pin_id, idx2, pinSlack_grad[from_pin_id * 2 + j], pinAT_LSE_weight[arc_id * 2 + j]);
                     }
                 }
             }
