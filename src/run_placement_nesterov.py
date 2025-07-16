@@ -20,6 +20,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
         hpwl, overflow = hpwl.item(), overflow.item()
         info = ("%d_gp" % (iteration + 1), hpwl, data.design_name)
         if args.draw_placement:
+            logger.info("Plotting input solution...")
             draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args)
         logger.info("Input solution, exact HPWL: %.6E exact Overflow: %.4f" % (hpwl, overflow))
         gp_hpwl, overflow, gp_time, gp_per_iter = hpwl, overflow, 0, -1
@@ -416,6 +417,8 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
         draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args)
     logger.info("After GP, best solution eval, exact HPWL: %.6E exact Overflow: %.4f" % (hpwl, overflow))
     ps.visualize(args, logger)
+    if args.timing_opt and args.draw_placement:
+        gputimer.visualize(args)
     gp_hpwl = hpwl
     gp_time = gp_end_time - gp_start_time
     iteration += 1 # increase 1 For DP drawing

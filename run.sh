@@ -21,7 +21,7 @@ cp -r $ASAP7_PATH $DIR/
 DESIGN_NAME=$(basename $DESIGN_PATH)
 EXP_ID=${DESIGN_NAME}_eval
 # Run ASAP7
-python3 main.py --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --write_placement_format "bookshelf" --exp_id $EXP_ID
+python3 main.py --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --write_placement_format "bookshelf" --exp_id $EXP_ID --draw_placement  True --write_global_placement True --lr 0.01 --log_freq 100 --target_density 2 --global_placement True
 
 # TODO: copy back the output file
 echo ""
@@ -30,3 +30,4 @@ echo "========================================================="
 echo "Evaluation results are saved in: result/${EXP_ID}/output/placement_${DESIGN_NAME}_dp.pl"
 echo "========================================================="
 echo ""
+#python3 update_def.py data/cad/aes_cipher_top/aes_cipher_top.def result/${EXP_ID}/output/placement_aes_cipher_top_dp.pl result/${EXP_ID}/output/placement_aes_cipher_top_dp.def
