@@ -113,6 +113,8 @@ void GTDatabase::ExtractTimingGraph() {
                 pin_capacitance[6 * pin_id + 4 + el] = liberty_port_capacitance[6 * liberty_port_id + el * 3 + 2];
             }
         }
+        // print pid to pin name
+        // printf("pin %d: %s\n", pin_id, pin_name.c_str());
     }
     num_POs = primary_outputs.size();
 
