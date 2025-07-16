@@ -301,8 +301,10 @@ __global__ void propagatePin(index_type *level_list,
                         pin_delay = pinAt[to_pin_id * NUM_ATTR + idx2 + 2];
                     }
                     float at = pin_delay + arc_delay;
-                    float weight = (exp((at - pinAT_mx) / LSE_GAMMA) / local_pinAT_LSE) *
-                                                               (pin_delay / (arc_delay + pin_delay) / 2); // divided by 2 due to two transitions
+                    float weight = (exp((at - pinAT_mx) / LSE_GAMMA) / local_pinAT_LSE) / 2; // divided by 2 due to two transitions
+                    if (arc_type == 1) { // type 1 is cell delay
+                        weight *= (pin_delay / (arc_delay + pin_delay));
+                    }
                     if (weight > 0.0f) {
                         pinAT_LSE_weight[arc_id * 2 + (idx2^j)] += weight;
                     }
