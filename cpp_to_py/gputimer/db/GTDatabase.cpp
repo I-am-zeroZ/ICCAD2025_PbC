@@ -114,7 +114,7 @@ void GTDatabase::ExtractTimingGraph() {
             }
         }
         // print pid to pin name
-        // printf("pin %d: %s\n", pin_id, pin_name.c_str());
+        printf("pin %d: %s\n", pin_id, pin_name.c_str());
     }
     num_POs = primary_outputs.size();
 
