@@ -45,6 +45,9 @@ void GPUTimer::initialize() {
     device_copy_batch<float><<<BLOCK_NUMBER(num_pins * NUM_ATTR), BLOCK_SIZE>>>(pinLoad, __pinLoad__, num_pins * NUM_ATTR);
     device_copy_batch<float><<<BLOCK_NUMBER(num_pins * NUM_ATTR), BLOCK_SIZE>>>(pinRAT, __pinRAT__, num_pins * NUM_ATTR);
     device_copy_batch<float><<<BLOCK_NUMBER(num_pins * NUM_ATTR), BLOCK_SIZE>>>(pinAT, __pinAT__, num_pins * NUM_ATTR);
+
+    cudaStreamCreate((cudaStream_t*)&stream_sta);
+    cudaStreamCreate((cudaStream_t*)&stream_sta_LSE);
 }
 
 GPUTimer::~GPUTimer() {

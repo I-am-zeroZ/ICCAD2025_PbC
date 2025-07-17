@@ -33,7 +33,9 @@ void update_timing_cuda(index_type *level_list,
                         float clock_period,
                         GPULutAllocator *d_allocator,
                         int num_pins,
-                        bool deterministic);
+                        bool deterministic,
+                        void *void_stream_sta,
+                        void *void_stream_sta_LSE);
 
 
 void GPUTimer::update_timing() {
@@ -67,7 +69,9 @@ void GPUTimer::update_timing() {
                        clock_period,
                        d_allocator,
                        num_pins,
-                       true);
+                       true,
+                       stream_sta,
+                       stream_sta_LSE);
 }
 
 }  // namespace gt
