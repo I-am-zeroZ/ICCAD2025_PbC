@@ -66,6 +66,8 @@ public:
     float *pinCap, *pinWireCap;
     float *testRelatedAT, *testConstraint, *testRAT;
 
+    float *pinAT_LSE, *pinAT_LSE_weight, *pinSlack_grad;
+
     float *__pinSlew__, *__pinLoad__, *__pinRAT__, *__pinAT__;
     float *pinImpulse_ref, *pinLoad_ref, *pinRootDelay_ref;
     float *pinLoad_ratio, *pinRootDelay_ratio;

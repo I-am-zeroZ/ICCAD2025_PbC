@@ -28,6 +28,8 @@ GPUTimer::GPUTimer(std::shared_ptr<GTDatabase> gtdb_, shared_ptr<TimingTorchRawD
       pinImpulse(timing_raw_db.pinImpulse.data_ptr<float>()),
       pinRootDelay(timing_raw_db.pinRootDelay.data_ptr<float>()),
       arcDelay(timing_raw_db.arcDelay.data_ptr<float>()),
+      pinAT_LSE(timing_raw_db.pinAT_LSE.data_ptr<float>()),
+      pinSlack_grad(timing_raw_db.pinSlack_grad.data_ptr<float>()),
       // Critical path prefix info
       at_prefix_pin(timing_raw_db.at_prefix_pin.data_ptr<index_type>()),
       at_prefix_arc(timing_raw_db.at_prefix_arc.data_ptr<index_type>()),
