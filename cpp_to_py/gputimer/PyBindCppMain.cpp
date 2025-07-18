@@ -48,6 +48,7 @@ std::shared_ptr<gt::GPUTimer> create_gputimer(const py::dict& kwargs,
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<gt::GPUTimer, std::shared_ptr<gt::GPUTimer>>(m, "GPUTimer")
         .def(pybind11::init<std::shared_ptr<gt::GTDatabase>, std::shared_ptr<gt::TimingTorchRawDB>>())
+        .def("get_arc_delay_with_metadata", &gt::GPUTimer::get_arc_delay_with_metadata)
         .def("time_unit", &gt::GPUTimer::time_unit)
         .def("read_spef", &gt::GPUTimer::read_spef)
         .def("init", &gt::GPUTimer::initialize)
