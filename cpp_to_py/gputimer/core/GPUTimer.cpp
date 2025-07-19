@@ -94,7 +94,7 @@ py::tuple GPUTimer::get_arc_delay_with_metadata() {
     for (int arc_id = 0; arc_id < num_arcs; ++arc_id) {
         int src_pin_id = timing_raw_db.timing_arc_from_pin_id[arc_id].item<int>();
         int sink_pin_id = timing_raw_db.timing_arc_to_pin_id[arc_id].item<int>();
-        std::string arc_type = (timing_raw_db.arc_types[arc_id].item<int>() ? "wire arc" : "cell arc");
+        std::string arc_type = (timing_raw_db.arc_types[arc_id].item<int>() ? "cell arc" : "wire arc");
         //float arc_delay = timing_raw_db.arcDelay[arc_id].item<float>();
 
         src_pin_names.push_back(gtdb.pin_names[src_pin_id]);
