@@ -35,6 +35,25 @@ def main():
 
         gputimer = GPUTimer(data, rawdb, gpdb, params, args)
         
+        # Dump arc delay with metadata to CSV
+        print("dumping arc delay with metadata")
+        arc_metadata = gputimer.get_arc_delay_with_metadata()  # Call the updated method
+        src_pin_names, sink_pin_names, arc_types, arc_delays = arc_metadata
+        
+        # Convert arc_delays (list of tensors) to CPU and then to lists
+        arc_delays_cpu = [tensor.cpu().numpy().tolist() for tensor in arc_delays]
+
+        # Create a DataFrame with the additional columns
+        arc_delay_df = pd.DataFrame({
+            "Source Pin": src_pin_names,
+            "Sink Pin": sink_pin_names,
+            "Arc Type": arc_types,
+            "Arc Delay": arc_delays_cpu
+        })
+
+        # Save to CSV
+        arc_delay_df.to_csv(f"{design_name}_arc_delay_with_metadata_before.csv", index=False)
+        print("arc delay with metadata dumped")
         
         # timing analysis for normalized FLUTE RC tree
         st = time.time()
