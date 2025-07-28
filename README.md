@@ -35,7 +35,7 @@
 
 5. Deploy Xplace for production use (ICCAD contest submission):
     ```
-    bash deploy.sh
+    bash deploy.sh <path-to-ASAP7>
     ```
     The file `solution.tar.gz` will be generated under the project's root directory, and the structure of the solution directory is:
     ```
