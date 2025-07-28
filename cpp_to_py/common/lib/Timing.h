@@ -92,4 +92,7 @@ public:
     bool is_falling_edge_triggered() const;
 };
 
+std::string getTimingTypeName(TimingType type);
+std::string getTimingSenseName(TimingSense sense);
+
 };  // namespace gt

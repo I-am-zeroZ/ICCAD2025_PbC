@@ -49,6 +49,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<gt::GPUTimer, std::shared_ptr<gt::GPUTimer>>(m, "GPUTimer")
         .def(pybind11::init<std::shared_ptr<gt::GTDatabase>, std::shared_ptr<gt::TimingTorchRawDB>>())
         .def("get_arc_delay_with_metadata", &gt::GPUTimer::get_arc_delay_with_metadata)
+        .def("get_all_propagation_pin_names", &gt::GPUTimer::get_all_propagation_pin_names)// This function returns all propagation pin names
         .def("time_unit", &gt::GPUTimer::time_unit)
         .def("read_spef", &gt::GPUTimer::read_spef)
         .def("init", &gt::GPUTimer::initialize)

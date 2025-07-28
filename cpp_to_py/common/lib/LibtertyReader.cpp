@@ -556,6 +556,26 @@ void CellLib::finish_read() {
             }
         }
     }
+
+    // report all timing types present in the cell
+    std::map<TimingType, bool> type_dict;
+    for (auto& [name, cell] : lib_cells_) {
+        for (auto& port : cell->ports_) {
+            for (auto& timing_arc : port->timing_arcs_) {
+                if (timing_arc->timing_type_ != TimingType::unknown) {
+                    type_dict[timing_arc->timing_type_] = true;
+                }
+            }
+        }
+    }
+
+    std::cout << "Timing types present in the cell library: "<<std::endl;
+    std::cout << "{"<<std::endl;
+    for (const auto& kv : type_dict) {
+        std::cout << getTimingTypeName(kv.first) << std::endl;
+        
+    }
+    std::cout << "}"<<std::endl;;
 }
 
 };  // namespace gt

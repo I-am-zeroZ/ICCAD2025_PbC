@@ -83,6 +83,9 @@ class GPUTimer():
         
     def get_arc_delay_with_metadata(self):
         return self.timer.get_arc_delay_with_metadata()
+    
+    def get_all_propagation_pin_names(seif):#
+        return seif.timer.get_all_propagation_pin_names()
         
     def update_timing(self, node_pos):
         node_lpos = (node_pos.detach() - self.node_size / 2).to(self.data.device)
