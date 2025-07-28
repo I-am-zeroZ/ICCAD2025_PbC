@@ -23,6 +23,9 @@ void update_timing_cuda(index_type *level_list,
                         float *testRAT,
                         float *testConstraint,
                         float *arcDelay,
+                        float *pinAT_LSE,
+                        float *pinAT_LSE_weight,
+                        float *pinSlack_grad,
                         int *timing_arc_id_map,
                         index_type *at_prefix_pin,
                         index_type *at_prefix_arc,
@@ -30,7 +33,9 @@ void update_timing_cuda(index_type *level_list,
                         float clock_period,
                         GPULutAllocator *d_allocator,
                         int num_pins,
-                        bool deterministic);
+                        bool deterministic,
+                        void *void_stream_sta,
+                        void *void_stream_sta_LSE);
 
 
 void GPUTimer::update_timing() {
@@ -54,6 +59,9 @@ void GPUTimer::update_timing() {
                        testRAT,
                        testConstraint,
                        arcDelay,
+                       pinAT_LSE,
+                       pinAT_LSE_weight,
+                       pinSlack_grad,
                        timing_arc_id_map,
                        at_prefix_pin,
                        at_prefix_arc,
@@ -61,7 +69,9 @@ void GPUTimer::update_timing() {
                        clock_period,
                        d_allocator,
                        num_pins,
-                       true);
+                       true,
+                       stream_sta,
+                       stream_sta_LSE);
 }
 
 }  // namespace gt
