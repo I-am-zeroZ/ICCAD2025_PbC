@@ -6,7 +6,6 @@ __pycache__/
 build/
 *.log
 *.npy
-*.csv
 *.pt
 *.pkl
 *.json
@@ -15,3 +14,4 @@ data/cad
 data/raw
 misc
 .venv/
+.nfs*

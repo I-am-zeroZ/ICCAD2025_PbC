@@ -142,6 +142,8 @@ void GTDatabase::ExtractTimingGraph() {
             timing_arc_id_map.push_back(-1);
             arc_types.push_back(0);
             arc_id2test_id.push_back(-1);
+            timing_senses.push_back("net arcs");
+            timing_types.push_back("net arcs");
             num_arcs++;
         }
     }
@@ -172,6 +174,8 @@ void GTDatabase::ExtractTimingGraph() {
                     timing_arc_id_map.push_back(timing_view[MIN]);
                     timing_arc_id_map.push_back(timing_view[MAX]);
                     arc_types.push_back(1);
+                    timing_senses.push_back(getTimingSenseName(timing_arc->timing_sense_));
+                    timing_types.push_back(getTimingTypeName(timing_arc->timing_type_));
                     num_arcs++;
 
                     if (timing_arc->is_constraint()) {

@@ -40,6 +40,7 @@ public:
     void update_endpoints();
     
     py::tuple get_arc_delay_with_metadata();
+    py::list get_all_propagation_pin_names();///
     float report_wns(int el);
     float report_tns_elw(int el);
     tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor> report_wns_and_tns();
