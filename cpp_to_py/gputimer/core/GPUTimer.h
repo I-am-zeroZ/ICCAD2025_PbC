@@ -59,6 +59,7 @@ public:
 
 public:
     float time_unit() const;
+    std::string get_pin_name(int pin_id);
 
 public:
     int num_pins, num_arcs, num_timings, num_tests, num_POs, total_num_fanouts;

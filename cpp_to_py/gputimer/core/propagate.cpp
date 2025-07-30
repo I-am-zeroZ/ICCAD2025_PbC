@@ -1,5 +1,6 @@
 
 #include "GPUTimer.h"
+#include "../db/GTDatabase.h" 
 
 namespace gt {
 
@@ -33,7 +34,8 @@ void update_timing_cuda(index_type *level_list,
                         float clock_period,
                         GPULutAllocator *d_allocator,
                         int num_pins,
-                        bool deterministic);
+                        bool deterministic,
+                        vector<string> pin_names);
 
 
 void GPUTimer::update_timing() {
@@ -67,7 +69,8 @@ void GPUTimer::update_timing() {
                        clock_period,
                        d_allocator,
                        num_pins,
-                       true);
+                       true,
+                       gtdb.pin_names);  // Pass pin names to the CUDA function
 }
 
 }  // namespace gt

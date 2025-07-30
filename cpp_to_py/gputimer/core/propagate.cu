@@ -486,7 +486,8 @@ void update_timing_cuda(index_type *level_list,
                         float clock_period,
                         GPULutAllocator *d_allocator,
                         int num_pins,
-                        bool deterministic) {
+                        bool deterministic,
+                        vector<string> pin_names) {
     for (int i = 1; i < level_list_end_cpu.size() - 1; i++) {
         int num_pins_level = level_list_end_cpu[i + 1] - level_list_end_cpu[i];
         index_type level_start_offset = level_list_end_cpu[i];
@@ -568,7 +569,7 @@ void update_timing_cuda(index_type *level_list,
     cudaMemcpy(pinRat_cpu, pinRat, num_pins * NUM_ATTR * sizeof(float), cudaMemcpyDeviceToHost);
     cudaMemcpy(pinSlack_grad_cpu, pinSlack_grad, num_pins * 2 * sizeof(float), cudaMemcpyDeviceToHost);
     for (int i = 0; i < num_pins; i++) {
-        std::cout << "Pin: " << i << std::endl;
+        std::cout << "Pin: " << pin_names[i] << std::endl;
         std::cout << "pinAT: " << pinAT_cpu[i * NUM_ATTR * 2 + NUM_ATTR] << " " << pinAT_cpu[i * NUM_ATTR * 2 + NUM_ATTR + 1] << std::endl;
         std::cout << "pinAT_LSE: " << pinAT_LSE_cpu[i*2] << " " << pinAT_LSE_cpu[i*2 + 1] << std::endl;
         std::cout << "pinRat-pinAT: " << pinRat_cpu[i * NUM_ATTR * 2 + NUM_ATTR] - pinAT_cpu[i * NUM_ATTR * 2 + NUM_ATTR] << " " << pinRat_cpu[i * NUM_ATTR * 2 + NUM_ATTR + 1] - pinAT_cpu[i * NUM_ATTR * 2 + NUM_ATTR + 1] << std::endl;
