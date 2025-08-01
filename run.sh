@@ -19,9 +19,10 @@ cp -r $DESIGN_PATH $DIR/
 cp -r $ASAP7_PATH $DIR/
 
 DESIGN_NAME=$(basename $DESIGN_PATH)
-EXP_ID=${DESIGN_NAME}_eval
+DENS="0.1"
+EXP_ID=${DESIGN_NAME}_eval_${DENS}
 # Run ASAP7
-python3 main.py --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --write_placement_format "bookshelf" --exp_id $EXP_ID --draw_placement  True --write_global_placement True --lr 0.01 --log_freq 100 --target_density 2 --global_placement True
+python3 main.py --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --write_placement_format "bookshelf" --exp_id $EXP_ID --draw_placement  True --write_global_placement True --lr 0.01 --log_freq 100 --target_density $DENS --global_placement True
 
 # TODO: copy back the output file
 echo ""
