@@ -40,29 +40,29 @@ def main():
         gputimer = GPUTimer(data, rawdb, gpdb, params, args)
         
         # Dump arc delay with metadata to CSV
-        print("dumping arc delay with metadata")
-        arc_metadata = gputimer.get_arc_delay_with_metadata()  # Call the updated method
-        print("extracted arc metadata")
-        src_pin_names, sink_pin_names, arc_types, arc_delays, timing_types, timing_senses = arc_metadata
+        # print("dumping arc delay with metadata")
+        # arc_metadata = gputimer.get_arc_delay_with_metadata()  # Call the updated method
+        # print("extracted arc metadata")
+        # src_pin_names, sink_pin_names, arc_types, arc_delays, timing_types, timing_senses = arc_metadata
         
-        # Convert arc_delays (list of tensors) to CPU and then to lists
-        arc_delays_cpu = [tensor.cpu().numpy().tolist() for tensor in arc_delays]
+        # # Convert arc_delays (list of tensors) to CPU and then to lists
+        # arc_delays_cpu = [tensor.cpu().numpy().tolist() for tensor in arc_delays]
         
 
 
-        # Create a DataFrame with the additional columns
-        arc_delay_df = pd.DataFrame({
-            "Source Pin": src_pin_names,
-            "Sink Pin": sink_pin_names,
-            "Arc Type": arc_types,
-            "Arc Delay": arc_delays_cpu,
-            "Timing Type": timing_types,
-            "Timing Sense": timing_senses
-        })
+        # # Create a DataFrame with the additional columns
+        # arc_delay_df = pd.DataFrame({
+        #     "Source Pin": src_pin_names,
+        #     "Sink Pin": sink_pin_names,
+        #     "Arc Type": arc_types,
+        #     "Arc Delay": arc_delays_cpu,
+        #     "Timing Type": timing_types,
+        #     "Timing Sense": timing_senses
+        # })
 
         # Save to CSV
-        arc_delay_df.to_csv(f"{design_name}_arc_delay_with_metadata_before.csv", index=False)
-        print("arc delay with metadata before dumped")
+        # arc_delay_df.to_csv(f"{design_name}_arc_delay_with_metadata_before.csv", index=False)
+        # print("arc delay with metadata before dumped")
         
         # timing analysis for normalized FLUTE RC tree
         st = time.time()
@@ -90,17 +90,17 @@ def main():
         cell_timing_types = [timing for timing, arc_type in zip(timing_types, arc_types) if arc_type == "cell arc"]
         cell_timing_senses = [sense for sense, arc_type in zip(timing_senses, arc_types) if arc_type == "cell arc"]
         
-        arc_delay_df = pd.DataFrame({
-            "Source Pin": cell_src_pin_names,
-            "Sink Pin": cell_sink_pin_names,
-            "Arc Delay": cell_arc_delays,
-            "Timing Type": cell_timing_types,
-            "Timing Sense": cell_timing_senses
-        })
+        # arc_delay_df = pd.DataFrame({
+        #     "Source Pin": cell_src_pin_names,
+        #     "Sink Pin": cell_sink_pin_names,
+        #     "Arc Delay": cell_arc_delays,
+        #     "Timing Type": cell_timing_types,
+        #     "Timing Sense": cell_timing_senses
+        # })
 
-        # Save to CSV
-        arc_delay_df.to_csv(f"{design_name}_cell_arc_delay_raw.csv", index=False)
-        print("cell arc delay with metadata raw dumped")
+        # # Save to CSV
+        # arc_delay_df.to_csv(f"{design_name}_cell_arc_delay_raw.csv", index=False)
+        # print("cell arc delay with metadata raw dumped")
         
         # filter out those whose timing type isn't combinational, rising_edge, or falling_edge,
         # and whose timing sense isn't positive or negative unate or non_unate
@@ -117,24 +117,6 @@ def main():
         cell_timing_types = [cell_timing_types[i] for i in filtered_indices]
         cell_timing_senses = [cell_timing_senses[i] for i in filtered_indices]
         
-        # cell_arc_delays = [delay for delay, timing_type in zip(cell_arc_delays, cell_timing_types) if timing_type in valid_timing_types]
-        # cell_sink_pin_names = [sink for sink, timing_type in zip(cell_sink_pin_names, cell_timing_types) if timing_type in valid_timing_types]
-        # cell_src_pin_names = [src for src, timing_type in zip(cell_src_pin_names, cell_timing_types) if timing_type in valid_timing_types]
-        # cell_timing_types = [timing for timing, timing_type in zip(cell_timing_types, cell_timing_types) if timing_type in valid_timing_types]
-        # cell_timing_senses = [sense for sense, timing_type in zip(cell_timing_senses, cell_timing_types) if timing_type in valid_timing_types]
-        
-        # # filter out those whose timing sense isn't positive or negative unate or non_unate
-        # #arc_types = [arc_type for arc_type, timing_sense in zip(arc_types, timing_senses) if timing_sense in valid_timing_senses]
-        # cell_arc_delays = [delay for delay, timing_sense in zip(cell_arc_delays, cell_timing_senses) if timing_sense in valid_timing_senses]
-        # cell_sink_pin_names = [sink for sink, timing_sense in zip(cell_sink_pin_names, cell_timing_senses) if timing_sense in valid_timing_senses]
-        # cell_src_pin_names = [src for src, timing_sense in zip(cell_src_pin_names, cell_timing_senses) if timing_sense in valid_timing_senses]
-        # cell_timing_types = [timing for timing, timing_sense in zip(cell_timing_types, cell_timing_senses) if timing_sense in valid_timing_senses]
-        # cell_timing_senses = [sense for sense, timing_sense in zip(cell_timing_senses, cell_timing_senses) if timing_sense in valid_timing_senses]
-        
-        # store the duplicated positive unate and negative unate arcs from non_unate arcs
-        # for each non_unate arc, create two arcs, one with positive unate and one with negative unate
-        # and append them to the arc_types, arc_delays_cpu, sink_pin_names, src_pin_names, and timing_types lists
-        
         print(f"src_pin_names: {len(cell_src_pin_names)}")
         print(f"sink_pin_names: {len(cell_sink_pin_names)}")
         print(f"cell_arc_delays: {len(cell_arc_delays)}")
@@ -150,21 +132,13 @@ def main():
         })
 
         # Save to CSV
-        arc_delay_df.to_csv(f"{design_name}_cell_arc_delay_filtered.csv", index=False)
-        print("cell arc delay with metadata filtered dumped")
+        # arc_delay_df.to_csv(f"{design_name}_cell_arc_delay_filtered.csv", index=False)
+        # print("cell arc delay with metadata filtered dumped")
         
         # deep copy cell_timing_senses
         original_senses = cell_timing_senses.copy()
         non_unate_indices = [i for i, timing_sense in enumerate(cell_timing_senses) if timing_sense == "non_unate" and timing_types[i] == "combinational"]
         for i in non_unate_indices:
-            # append the positive unate arc
-            # cell_timing_senses.append("positive_unate")
-            #arc_types.append(arc_types[i])
-            # cell_arc_delays.append(arc_delays_cpu[i])
-            # cell_sink_pin_names.append(sink_pin_names[i])
-            # cell_src_pin_names.append(src_pin_names[i])
-            # cell_timing_types.append(timing_types[i])
-            
             # turn it into positive unate
             cell_timing_senses[i] = "positive_unate"
             
@@ -193,11 +167,6 @@ def main():
         #  mind that each cell arc is split into early and late arcs
         for i in range(len(cell_arc_delays)):
             is_late = np.isnan(cell_arc_delays[i][0]) and np.isnan(cell_arc_delays[i][1]) and np.isnan(cell_arc_delays[i][2]) and np.isnan(cell_arc_delays[i][3])
-            # all_nan = is_late and np.isnan(cell_arc_delays[i][4]) and np.isnan(cell_arc_delays[i][5]) and np.isnan(cell_arc_delays[i][6]) and np.isnan(cell_arc_delays[i][7])
-            # if all_nan:
-            #     all_nan_arr.append("ALL_NAN")
-            # else:
-            #     all_nan_arr.append("NOT_ALL")
             
             is_late_arr.append(is_late)
             if cell_timing_senses[i] == "positive_unate":
