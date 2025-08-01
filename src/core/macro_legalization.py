@@ -475,10 +475,10 @@ def basic_variable(macro_pos, macro_size, macro_fixed, die_info):
     for i in range(num_macros):
         x_value = macro_pos[i][0]
         y_value = macro_pos[i][1]
-        x_set[i].setInitialValue(x_value)
-        y_set[i].setInitialValue(y_value)
-        dx_set[i].setInitialValue(0)
-        dy_set[i].setInitialValue(0)
+        x_set[i].setInitialValue(x_value, check=False)
+        y_set[i].setInitialValue(y_value, check=False)
+        dx_set[i].setInitialValue(0, check=False)
+        dy_set[i].setInitialValue(0, check=False)
     return x_set, y_set, dx_set, dy_set
 
 
