@@ -10,6 +10,9 @@ import pandas as pd
 import numpy as np
 
 
+import numpy as np
+
+
 
 def main():
     Flute.register(8)
@@ -35,6 +38,7 @@ def main():
         )
         data = data.to(device)
         data = data.preprocess()
+        print(f"Processing design: {design_name}")
         print(f"Processing design: {design_name}")
 
         gputimer = GPUTimer(data, rawdb, gpdb, params, args)
@@ -78,6 +82,7 @@ def main():
         # Dump arc delay with metadata to CSV
         print("dumping arc delay with metadata")
         arc_metadata = gputimer.get_arc_delay_with_metadata()  # Call the updated method
+        src_pin_names, sink_pin_names, arc_types, arc_delays, timing_types, timing_senses = arc_metadata
         src_pin_names, sink_pin_names, arc_types, arc_delays, timing_types, timing_senses = arc_metadata
         
         # Convert arc_delays (list of tensors) to CPU and then to lists
