@@ -237,6 +237,9 @@ public:
     torch::Tensor pinAT;
     torch::Tensor pinImpulse;
     torch::Tensor pinRootDelay;
+    torch::Tensor pinAT_LSE;
+    // torch::Tensor pinAT_LSE_weight;
+    torch::Tensor pinSlack_grad;
 
     // Timer RC Tree variables
     /// @param endpoints_id             Index of the endpoints

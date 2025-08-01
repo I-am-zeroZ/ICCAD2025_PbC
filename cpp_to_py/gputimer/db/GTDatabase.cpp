@@ -113,6 +113,8 @@ void GTDatabase::ExtractTimingGraph() {
                 pin_capacitance[6 * pin_id + 4 + el] = liberty_port_capacitance[6 * liberty_port_id + el * 3 + 2];
             }
         }
+        // print pid to pin name
+        // printf("pin %d: %s\n", pin_id, pin_name.c_str());
     }
     num_POs = primary_outputs.size();
 
@@ -562,6 +564,10 @@ TimingTorchRawDB::TimingTorchRawDB(torch::Tensor node_lpos_init_,
     at_prefix_pin = torch::zeros({num_pins, NUM_ATTR}, torch::dtype(torch::kInt32).device(torch::Device(node_size.device()))).contiguous();
     at_prefix_arc = torch::zeros({num_pins, NUM_ATTR}, torch::dtype(torch::kInt32).device(torch::Device(node_size.device()))).contiguous();
     at_prefix_attr = torch::zeros({num_pins, NUM_ATTR}, torch::dtype(torch::kInt32).device(torch::Device(node_size.device()))).contiguous();
+
+    // For differentiable timing
+    pinAT_LSE = torch::zeros({num_pins, 2}, torch::dtype(torch::kFloat32).device(torch::Device(node_size.device()))).contiguous();
+    pinSlack_grad = torch::zeros({num_pins, 2}, torch::dtype(torch::kFloat32).device(torch::Device(node_size.device()))).contiguous();
 
     flat_node2pin_start_map = torch::cat({torch::zeros({1}, torch::dtype(torch::kInt32).device(torch::Device(node_size.device()))), node2pin_list_end_}, 0).to(torch::kInt32).contiguous();
     flat_node2pin_map = node2pin_list_.to(torch::kInt32);

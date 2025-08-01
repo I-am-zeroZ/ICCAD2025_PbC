@@ -19,21 +19,37 @@
     ```
     bash build.sh
     ```
-3. Run test case: 
+3. Run test case (development): 
     ```
     bash run.sh <path-to-design> <path-to-ASAP7>
     ```
     . For instance: `bash run.sh aes_cipher_top/ ASAP7/` if the design files are located at the root directory.
-4. Get the result file (`pl` file): The results will be written at the directory : `result/<design_name>_eval/output`. Furthermore, the program will also print the path:
+4. Get the result file (`def` file): The results will be written at the directory : `result/<design_name>_eval/output`. Furthermore, the program will also print the path:
     ```
     [  12.014] GP Time: 2.4408 LG Time: 0.0281 DP Time: 0.1358 Total Place Time: 7.3523
 
     =========================================================
-    Evaluation results are saved in: result/aes_cipher_top_eval/output/placement_aes_cipher_top_dp.pl
+    Evaluation results are saved in: result/aes_cipher_top_eval/output/placement_aes_cipher_top_dp.def
     =========================================================
     ```
 
-To generate runfile using PyInstaller, run `python3 py_install.py` and the generated files are under `dist/`. By default, `build.sh` invokes this command alrealdy.
+5. Deploy Xplace for production use (ICCAD contest submission):
+    ```
+    bash deploy.sh <path-to-ASAP7>
+    ```
+    The file `solution.tar.gz` will be generated under the project's root directory, and the structure of the solution directory is:
+    ```
+    solution
+    ├── data
+    │   └── raw
+    ├── main
+    │   ├── _internal
+    │   └── main
+    ├── run.sh
+    └── setup_environment.sh
+
+    4 directories, 3 files
+    ```
 
 
 ## 

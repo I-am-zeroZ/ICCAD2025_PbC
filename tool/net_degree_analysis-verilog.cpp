@@ -213,13 +213,19 @@ int main(int argc, char *argv[]) {
     }
 
     // Get distribution of wire_map_to_gate
-    std::map<int, int> wire_degree_distribution;
+    std::map<int, std::vector<std::string>> wire_degree_distribution;
     // LOG(wire_degree_distribution[1]);
     for (auto &[wire, pins] : wire_map_to_gate) {
-        wire_degree_distribution[pins.size()]++;
+        wire_degree_distribution[pins.size()].push_back(wire);
     }
-    for (auto &[degree, count] : wire_degree_distribution) {
-        LOG("Wire degree: " << degree << ", count: " << count);
+    for (auto &[degree, wires] : wire_degree_distribution) {
+        LOG("Wire degree: " << degree << ", count: " << wires.size());
+        if (degree > 20) {
+            for (auto &wire : wires) {
+                std::cout << wire << " ";
+            }
+            std::cout << std::endl;
+        }
     }
     // print num pins
     LOG("Number of pins: " << num_pins);

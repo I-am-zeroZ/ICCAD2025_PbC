@@ -16,6 +16,8 @@ void GPUTimer::initialize() {
     cudaMalloc(&pinRootRes, num_pins * NUM_ATTR * sizeof(float));
     cudaMalloc(&arcSlew, num_arcs * 2 * NUM_ATTR * sizeof(float));
 
+    cudaMalloc(&pinAT_LSE_weight, num_arcs * 2 * sizeof(float));
+
     cudaMalloc(&net_is_clock, num_nets * sizeof(int));
     cudaMalloc(&level_list, num_pins * sizeof(int));
     cudaMalloc(&primary_outputs, num_POs * sizeof(index_type));
@@ -43,6 +45,9 @@ void GPUTimer::initialize() {
     device_copy_batch<float><<<BLOCK_NUMBER(num_pins * NUM_ATTR), BLOCK_SIZE>>>(pinLoad, __pinLoad__, num_pins * NUM_ATTR);
     device_copy_batch<float><<<BLOCK_NUMBER(num_pins * NUM_ATTR), BLOCK_SIZE>>>(pinRAT, __pinRAT__, num_pins * NUM_ATTR);
     device_copy_batch<float><<<BLOCK_NUMBER(num_pins * NUM_ATTR), BLOCK_SIZE>>>(pinAT, __pinAT__, num_pins * NUM_ATTR);
+
+    cudaStreamCreate((cudaStream_t*)&stream_sta);
+    cudaStreamCreate((cudaStream_t*)&stream_sta_LSE);
 }
 
 GPUTimer::~GPUTimer() {
@@ -55,6 +60,7 @@ GPUTimer::~GPUTimer() {
     cudaFree(testConstraint);
     cudaFree(pinRootRes);
     cudaFree(arcSlew);
+    cudaFree(pinAT_LSE_weight);
 
     cudaFree(net_is_clock);
     cudaFree(level_list);
