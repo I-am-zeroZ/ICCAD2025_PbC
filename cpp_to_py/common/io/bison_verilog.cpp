@@ -164,7 +164,11 @@ public:
             std::string netName(net_name);
             netName = validate_token(netName);
             Net *net = db.getNet(netName);
-            if (!net) logger.error("Net is not defined: %s", netName.c_str());
+            if (!net) {
+                logger.warning("Net is not defined: %s", netName.c_str());
+                net = db.addNet(netName);
+            }
+
             Pin *pin;
             if (def_read) {
                 pin = cell->pin(pinName);
