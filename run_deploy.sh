@@ -27,4 +27,5 @@ EXP_ID=${DESIGN_NAME}_eval
 
 
 cp result/${EXP_ID}/output/placement_${DESIGN_NAME}_dp.def ./${DESIGN_NAME}.sol.def
+touch ./${DESIGN_NAME}.sol.changelist
 echo "Solution file is copied to: ${DESIGN_NAME}.sol.def"
