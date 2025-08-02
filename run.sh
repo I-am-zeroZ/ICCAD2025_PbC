@@ -21,6 +21,12 @@ cp -r $ASAP7_PATH $DIR/
 DESIGN_NAME=$(basename $DESIGN_PATH)
 DENS="0.1"
 EXP_ID=${DESIGN_NAME}_eval_${DENS}
+
+# remove the result directory if it exists
+if [ -d "result/${EXP_ID}" ]; then
+    rm -rf result/${EXP_ID}
+fi
+
 # Run ASAP7
 python3 main.py --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --write_placement_format "bookshelf" --exp_id $EXP_ID --draw_placement  True --write_global_placement True --lr 0.01 --log_freq 100 --target_density $DENS --global_placement True
 
