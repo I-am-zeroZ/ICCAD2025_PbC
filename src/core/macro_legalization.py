@@ -529,7 +529,7 @@ def macro_legalization_xy(args, logger, macro_pos, macro_size, macro_fixed, macr
         )
 
     # 2) Graph Version X:
-    dist_x = (macro_size[:,0] + macro_size[:,0].reshape(-1,1)) / 2
+    dist_x = (macro_size[:,0] + macro_size[:,0].reshape(-1,1)) / 2 * 1.04
     for i in range(num_macros):
         for j in range(num_macros):
             if edge_type[i][j] == -1 or i == j:
@@ -564,7 +564,7 @@ def macro_legalization_xy(args, logger, macro_pos, macro_size, macro_fixed, macr
     edge_type, _, _ = longest_path_refinement(macro_pos, macro_size, macro_fixed, die_info, die_ll, die_ur,
                                               logger, naive=naive, prune=prune)
     logger.debug("Finish Graph Y construction.")
-    dist_y = (macro_size[:,1] + macro_size[:,1].reshape(-1,1)) / 2
+    dist_y = (macro_size[:,1] + macro_size[:,1].reshape(-1,1)) / 2 * 1.04
     for i in range(num_macros):
         for j in range(num_macros):
             if edge_type[i][j] == -1 or i == j:
@@ -652,8 +652,8 @@ def macro_legalization_mix(args, logger, macro_pos, macro_size, macro_fixed, mac
             "NegDisplacement_y_%d" % i,
         )
     logger.debug("Setup lp edge constraints")
-    dist_x = (macro_size[:,0] + macro_size[:,0].reshape(-1,1)) / 2
-    dist_y = (macro_size[:,1] + macro_size[:,1].reshape(-1,1)) / 2
+    dist_x = (macro_size[:,0] + macro_size[:,0].reshape(-1,1)) / 2 * 1.04
+    dist_y = (macro_size[:,1] + macro_size[:,1].reshape(-1,1)) / 2 * 1.04
     for i in range(num_macros):
         for j in range(num_macros):
             if edge_type[i][j] == -1 or i == j:

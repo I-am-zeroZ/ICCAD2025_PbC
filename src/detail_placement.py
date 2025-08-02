@@ -351,7 +351,7 @@ def macro_legalization_main(node_pos: torch.Tensor, data: PlaceData, args, logge
         data.num_macros, data.num_movable_macros
     ))
     ml_time = time.time()
-    run_macro_legalization(node_pos, data, lg_rawdb, args, logger)
+    # run_macro_legalization(node_pos, data, lg_rawdb, args, logger)
     # align to site/row and check
     if gpudp.macroLegalization(lg_rawdb, data.num_bin_x, data.num_bin_y):
         lg_rawdb.commit()
@@ -412,7 +412,14 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     logger.info("Start checking...")
     if not lg_rawdb.check(get_ori_scale_factor(data)):
         logger.error("Check failed in Abacus Legalization")
-    logger.info("Finish Abacus Legalization. Time: %.4f" % (time.time() - al_time))
+        logger.info("Start running Greedy Legalization for final refinement...")
+        gpudp.greedyLegalization(lg_rawdb, num_bins_x, num_bins_y, True)
+        logger.info("Start checking...")
+        if not lg_rawdb.check(get_ori_scale_factor(data)):
+            logger.error("Check failed in Greedy Legalization.")
+            logger.info("Start running Abacus Legalization for final refinement...")
+            gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
+            logger.info("Start checking...")
 
     lg_rawdb.commit()
 

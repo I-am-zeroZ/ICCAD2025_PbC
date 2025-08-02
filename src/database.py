@@ -625,7 +625,7 @@ class PlaceData(object):
             mov_node_area_order[:int(num_movable_nodes * 0.999)]
         ])
         self.is_macro.logical_and_((self.node_area > macro_area_threshold).squeeze(1))
-        self.is_macro[mov_rhs:] = True
+        # self.is_macro[mov_rhs:] = True
         self.is_macro.logical_and_((self.node_size * self.die_scale > 1e-4).all(dim=1))
 
         self.is_mov_macro = self.is_macro.clone()
