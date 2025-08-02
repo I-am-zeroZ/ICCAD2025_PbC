@@ -352,7 +352,7 @@ def macro_legalization_main(node_pos: torch.Tensor, data: PlaceData, args, logge
         data.num_macros, data.num_movable_macros
     ))
     ml_time = time.time()
-    run_macro_legalization(node_pos, data, lg_rawdb, args, logger)
+    # run_macro_legalization(node_pos, data, lg_rawdb, args, logger)
     # align to site/row and check
     if gpudp.macroLegalization(lg_rawdb, data.num_bin_x, data.num_bin_y):
         lg_rawdb.commit()
@@ -430,12 +430,6 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger, debug=False):
             logger.info("Start running Abacus Legalization for final refinement...")
             gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
             logger.info("Start checking...")
-    lg_rawdb.commit()
-    commit_to_node_pos(node_pos, data, lg_rawdb)
-    if debug:
-        info = ("-after-abacus-lg", 0, data.design_name)
-        draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args, base_size=4096)
-    logger.info("Finish Abacus Legalization. Time: %.4f" % (time.time() - al_time))
 
 
     # Commit result

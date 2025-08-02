@@ -152,6 +152,9 @@ def setup_design_args(args):
     elif args.design_name in ["mgc_superblue16_a"]:
         args.num_bin_x, args.num_bin_y = 512, 512
         args.target_density = 0.55
+    elif args.design_name in ["ariane"]:
+        args.num_bin_x, args.num_bin_y = 1024, 1024
+        args.target_density = 0.85
     else:
         args.num_bin_x = args.num_bin_y = 1024
         # args.target_density = 0.1
