@@ -154,9 +154,24 @@ def setup_design_args(args):
         args.target_density = 0.55
     elif args.design_name in ["ariane"]:
         args.num_bin_x, args.num_bin_y = 1024, 1024
-        args.target_density = 0.85
+        args.target_density = 0.95
+    elif args.design_name in ["ac97_top"]:
+        args.num_bin_x, args.num_bin_y = 1024, 1024
+        args.target_density = 1.0
+    elif args.design_name in ["aes"]:
+        args.num_bin_x, args.num_bin_y = 1024, 1024
+        args.target_density = 1.0
+    elif args.design_name in ["aes_cipher_top"]:
+        args.num_bin_x, args.num_bin_y = 1024, 1024
+        args.target_density = 1.0
+    elif args.design_name in ["des"]:
+        args.num_bin_x, args.num_bin_y = 1024, 1024
+        args.target_density = 1.0
+    elif args.design_name in ["pci_bridge32"]:
+        args.num_bin_x, args.num_bin_y = 1024, 1024
+        args.target_density = 1.0
     else:
         args.num_bin_x = args.num_bin_y = 1024
-        args.target_density = 0.1
+        args.target_density = 1.0
         print(f"Design {args.design_name} not found in the default settings, using default settings: num_bin_x = {args.num_bin_x}, num_bin_y = {args.num_bin_y}, target_density = {args.target_density}")
     return args

@@ -19,6 +19,9 @@ def find_benchmark(dataset_root, benchmark):
     }
     root = bm_to_root[benchmark]
     all_designs = [i for i in os.listdir(root) if os.path.isdir(os.path.join(root, i))]
+
+    # fiter out PDK (e.g., ASAP7)
+    all_designs = [i for i in all_designs if not i == "ASAP7"]
     return root, all_designs
 
 
