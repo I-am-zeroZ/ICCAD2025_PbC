@@ -37,6 +37,7 @@ proc sdc_callback {cmd parsing_result} {
     set_driving_cell -
     set_clock_uncertainty -
     set_load -
+    set_clock_latency -
     set_units { 
 
       set cmd_body [list "command" [json::write string $cmd]]
@@ -52,6 +53,7 @@ proc sdc_callback {cmd parsing_result} {
       return ""
     }
 
+    get_pins -
     get_clocks -
     get_ports {
       return [join $res(patterns) " "]

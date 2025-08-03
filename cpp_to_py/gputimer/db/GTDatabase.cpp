@@ -269,6 +269,13 @@ void GTDatabase::readSdc(sdc::SDC& sdc) {
         std::visit(Functors{[this](auto&& cmd) { _read_sdc(cmd); }}, command);
     }
 
+    std::cout << "readSdc done"<<std::endl;
+
+    // print out all elements in clk_pin_names2clock_latencies
+    for (const auto& [pin, latency] : clk_pin_names2clock_latencies) {
+        std::cout << "Clock pin: " << pin << ", latency: " << latency << std::endl;
+    }
+
     // string clock_name = clocks.begin()->second.source_name();
     string clock_name = gpdb.getPins()[clocks.begin()->second.source_id()].getName();
     float period = clocks.begin()->second.period();
@@ -397,6 +404,23 @@ void GTDatabase::_read_sdc(sdc::SetInputTransition& obj) {
                         },
                         [](auto&&) { assert(false); }},
                *obj.port_list);
+}
+
+// Sets clock latencies on clock pins, assign (pin_name, delay) into GTDatabase::clk_pin_names2clock_latencies
+void GTDatabase::_read_sdc(sdc::SetClockLatency& obj) {
+    assert(obj.delay && obj.object_list);
+
+    std::cout << "_read_sdc SetClockLatency: " << obj.command << std::endl;
+
+    std::visit(Functors{[&](sdc::GetPins& get_pins) {
+                            // Handle get_pins command
+                            for (const auto& pin : get_pins.pins) {
+                                clk_pin_names2clock_latencies[pin] = obj.delay.value();
+                                logger.info("Set clock latency on pin %s: %.3f", pin.c_str(), obj.delay.value());
+                            }
+                        },
+                        [](auto&&) { std::cout << "Unsupported command in SetClockLatency" << std::endl; }},
+            *obj.object_list);
 }
 
 // Sets input transition on pins or input ports relative to a clock signal.

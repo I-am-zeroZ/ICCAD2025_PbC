@@ -23,6 +23,8 @@ std::unique_ptr<char*, std::function<void(char**)>> c_args(const std::vector<std
 std::string find_tclsh_path() {
     const char *tclsh_path = std::getenv("TCLSH_PATH");  // bundled tclsh inside the temp folder
     if (tclsh_path) {
+        // print out the tclsh path
+        std::cout << "C++ found TCLSH_PATH: " << tclsh_path << std::endl;
         return std::string(tclsh_path);
     } else {
         return "/usr/bin/tclsh";  // original system environment
@@ -53,6 +55,9 @@ void SDC::read(const std::filesystem::path& path) {
     auto sdc_path = std::filesystem::absolute(path);
     auto sdc_json = sdc_path;
     sdc_json.replace_extension(".json");
+
+    // print the path to the JSON file
+    std::cout << "C++ will write SDC commands to: " << sdc_json << std::endl;
 
     if (auto cpid = ::fork(); cpid == -1) {
         logger.error("can't fork sdc reader");
@@ -105,19 +110,29 @@ void SDC::read(const std::filesystem::path& path) {
 
         for (const auto& j : json) {
             if (const auto& c = j["command"]; c == "set_input_delay") {
+                std::cout << "set_input_delay command found" << std::endl;
                 commands.emplace_back(std::in_place_type_t<SetInputDelay>{}, j);
             } else if (c == "set_driving_cell") {
+                std::cout << "set_driving_cell command found" << std::endl;
                 commands.emplace_back(std::in_place_type_t<SetDrivingCell>{}, j);
             } else if (c == "set_input_transition") {
+                std::cout << "set_input_transition command found" << std::endl;
                 commands.emplace_back(std::in_place_type_t<SetInputTransition>{}, j);
             } else if (c == "set_output_delay") {
+                std::cout << "set_output_delay command found" << std::endl;
                 commands.emplace_back(std::in_place_type_t<SetOutputDelay>{}, j);
             } else if (c == "set_load") {
+                std::cout << "set_load command found" << std::endl;
                 commands.emplace_back(std::in_place_type_t<SetLoad>{}, j);
             } else if (c == "create_clock") {
+                std::cout << "create_clock command found" << std::endl;
                 commands.emplace_back(std::in_place_type_t<CreateClock>{}, j);
             } else if (c == "set_units") {
+                std::cout << "set_units command found" << std::endl;
                 commands.emplace_back(std::in_place_type_t<SetUnits>{}, j);
+            } else if (c == "set_clock_latency") {
+                std::cout << "set_clock_latency command found" << std::endl;
+                commands.emplace_back(std::in_place_type_t<SetClockLatency>{}, j);
             } else {
                 logger.error("sdc command %s not supported yet", c);
             }

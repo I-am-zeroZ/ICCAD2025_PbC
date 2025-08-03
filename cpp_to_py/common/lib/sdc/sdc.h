@@ -26,6 +26,43 @@ struct SetUnits {
     SetUnits(const Json&);
 };
 
+struct SetClockLatency {
+    inline static constexpr auto command = "set_clock_latency";
+    std::optional<float> delay;
+    std::optional<Object> object_list;
+    std::optional<std::byte> rise;
+    std::optional<std::byte> fall;
+    std::optional<std::byte> min;
+    std::optional<std::byte> max;
+    std::optional<std::byte> source;
+    std::optional<std::byte> early;
+    std::optional<std::byte> late;
+    std::optional<Object> clock;
+
+    SetClockLatency() = default;
+    SetClockLatency(const Json& json) {
+        std::cout << "Processing SetClockLatency JSON "<<  std::endl;
+        for (auto itr = json.begin(); itr != json.end(); ++itr) {
+            auto& key = itr.key();
+
+            // print out the key for debugging
+            std::cout << key << ": " << unquoted(itr.value()) << std::endl;
+            std::cout << "unquoted: "<< unquoted(itr.value())<< std::endl;
+
+            if (key == "delay") delay = std::stof(unquoted(itr.value()));
+            else if (key == "object_list") object_list = parse_port(unquoted(itr.value()), ObjectType::Get_Pins);
+            else if (key == "-rise") rise.emplace();
+            else if (key == "-fall") fall.emplace();
+            else if (key == "-min") min.emplace();
+            else if (key == "-max") max.emplace();
+            else if (key == "-source") source.emplace();
+            else if (key == "-early") early.emplace();
+            else if (key == "-late") late.emplace();
+            else if (key == "-clock") clock = parse_port(unquoted(itr.value()), ObjectType::Get_Pins);
+        }
+    }
+};
+
 struct SetInputDelay {
     inline static constexpr auto command = "set_input_delay";
 
@@ -138,7 +175,7 @@ struct SetClockUncertainty {
     SetClockUncertainty(const Json&);
 };
 
-using Command = std::variant<SetUnits, SetInputDelay, SetDrivingCell, SetInputTransition, SetOutputDelay, SetLoad, CreateClock>;
+using Command = std::variant<SetUnits, SetInputDelay, SetDrivingCell, SetInputTransition, SetOutputDelay, SetLoad, CreateClock, SetClockLatency>;
 
 struct SDC {
     std::vector<Command> commands;
