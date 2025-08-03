@@ -381,14 +381,14 @@ def run_post_macro_gp(node_pos: torch.Tensor, data: PlaceData, args, logger, num
     mov_node_pos, mov_node_size, expand_ratio = data.get_mov_node_info()
     
     # Identify macro positions in movable nodes
-    mov_macros_idx = data.is_mov_macro[mov_lhs:mov_rhs]
+    mov_macros_idx = data.is_mov_macro
     
     # Create separate tensors to avoid in-place operations on gradient-enabled tensors
     initial_mov_pos = mov_node_pos.clone()
     
     # Set initial macro positions (detached, no gradients)
     with torch.no_grad():
-        initial_mov_pos[mov_macros_idx] = node_pos[mov_lhs:mov_rhs][mov_macros_idx]
+        initial_mov_pos[mov_macros_idx] = node_pos[mov_macros_idx]
     
     # Create optimizable tensor for standard cells only
     std_cell_mask = ~mov_macros_idx
