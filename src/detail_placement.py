@@ -312,13 +312,12 @@ def run_macro_legalization(node_pos, data: PlaceData, lg_rawdb, args, logger):
         logger.warning("Including fixed macros. LP formula may be infeasible.")
     # Pre-process: get macro info
     mov_lhs, mov_rhs = data.movable_index
-    # In ICCAD2025, we only legalize movable macros, and all fixed macros are I/O pins
-    macro_size = data.node_size[data.is_macro][0:data.num_movable_macros].contiguous()
-    macro_pos = node_pos[data.is_macro][0:data.num_movable_macros].detach().contiguous()
+    macro_size = data.node_size[data.is_macro].contiguous()
+    macro_pos = node_pos[data.is_macro].detach().contiguous()
     macro_fixed = (torch.cat([
         torch.zeros(mov_rhs - mov_lhs, dtype=torch.bool, device=node_pos.device),
         torch.ones(node_pos.shape[0] - mov_rhs, dtype=torch.bool, device=node_pos.device)
-    ])[data.is_macro]).contiguous()[0:data.num_movable_macros]
+    ])[data.is_macro]).contiguous()
     macro_weights = torch.ones_like(macro_pos)
     # macro_id = torch.zeros_like(data.is_macro, dtype=torch.long)
     # macro_id[data.is_macro] = torch.cumsum(data.is_macro, 0)[data.is_macro]
@@ -332,7 +331,7 @@ def run_macro_legalization(node_pos, data: PlaceData, lg_rawdb, args, logger):
     # Macro legalization
     macro_pos, solve_success = macro_legalization_multi(macro_info, args, logger)
     node_pos_cache = node_pos.clone()
-    node_pos_cache[data.is_macro][0:data.num_movable_macros] = torch.from_numpy(macro_pos).to(node_pos.device)
+    node_pos_cache[data.is_macro] = torch.from_numpy(macro_pos).to(node_pos.device)
     node_pos[mov_lhs:mov_rhs] = node_pos_cache[mov_lhs:mov_rhs]
     # Post-process: round to integer and commit to lg_rawdb
     node_lpos, _, _, _, _, _, _ = rearrange_dpdb_node_info(node_pos, data)
@@ -367,20 +366,12 @@ def macro_legalization_main(node_pos: torch.Tensor, data: PlaceData, args, logge
     ))
 
 
-def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger, debug=False):
+def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     # CPU legalization
-    if debug:
-        info = ("-before-macro-lg", 0, data.design_name)
-        draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args, base_size=4096)
     lg_rawdb = setup_detailed_rawdb(node_pos, True, data, args, logger, after_lg=False)
 
     # run LG
     macro_legalization_main(node_pos, data, args, logger, lg_rawdb)
-
-
-    if debug:
-        info = ("-after-macro-lg", 0, data.design_name)
-        draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args, base_size=4096)
 
     total_cell_area = torch.sum(torch.prod(data.node_size, 1)).item()
     die_area = torch.prod(data.die_ur - data.die_ll).item()
@@ -410,13 +401,12 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger, debug=False):
         logger.info("Finish Greedy Legalization. Time: %.4f" % (time.time() - gl_time))
 
     # # Commit result
-    if debug:
-        commit_to_node_pos(node_pos, data, lg_rawdb)
-        torch.cuda.synchronize(node_pos.device)
-        info = ("-after-greedy-lg", 0, data.design_name)
-        draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args, base_size=4096)
+    # commit_to_node_pos(node_pos, data, lg_rawdb)
+    # torch.cuda.synchronize(node_pos.device)
+    # info = (-1, 0, data.design_name)
+    # draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args, base_size=4096)
 
-    # logger.info("Start running Abacus Legalization...")
+    logger.info("Start running Abacus Legalization...")
     al_time = time.time()
     gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
     logger.info("Start checking...")
@@ -431,8 +421,10 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger, debug=False):
             gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
             logger.info("Start checking...")
 
+    lg_rawdb.commit()
 
     # Commit result
+    commit_to_node_pos(node_pos, data, lg_rawdb)
     torch.cuda.synchronize(node_pos.device)
     logger.info("***** Finish Legalization, HPWL: %.6E Time: %.4f *****" % (
         get_obj_hpwl(node_pos, data, args).item(), time.time() - gl_time
