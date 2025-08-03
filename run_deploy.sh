@@ -23,7 +23,7 @@ cp -r $DESIGN_PATH $DIR
 
 EXP_ID=${DESIGN_NAME}_eval
 # Run ASAP7
-./main/main --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID
+./main/main --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --mixed_size True
 
 
 cp result/${EXP_ID}/output/placement_${DESIGN_NAME}_dp.def ./${DESIGN_NAME}.sol.def

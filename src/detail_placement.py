@@ -307,7 +307,7 @@ def commit_to_node_pos(node_pos: torch.Tensor, data:PlaceData, dp_rawdb):
     return node_pos
 
 
-def run_macro_legalization(node_pos, data: PlaceData, lg_rawdb, args, logger):
+def run_macro_legalization_LP(node_pos, data: PlaceData, lg_rawdb, args, logger):
     if data.num_movable_macros == 0 or (data.num_movable_macros == 1 and data.num_fixed_macros == 0):
         return True
     if data.num_fixed_macros != 0:
@@ -332,6 +332,9 @@ def run_macro_legalization(node_pos, data: PlaceData, lg_rawdb, args, logger):
     )
     # Macro legalization
     macro_pos, solve_success = macro_legalization_multi(macro_info, args, logger)
+    if not solve_success:
+        logger.warning("LP-based macro legalization failed. Skipping commit to lg_rawdb.")
+        return False
     node_pos_cache = node_pos.clone()
     node_pos_cache[data.is_macro] = torch.from_numpy(macro_pos).to(node_pos.device)
     node_pos[mov_lhs:mov_rhs] = node_pos_cache[mov_lhs:mov_rhs]
@@ -353,7 +356,10 @@ def macro_legalization_main(node_pos: torch.Tensor, data: PlaceData, args, logge
         data.num_macros, data.num_movable_macros
     ))
     ml_time = time.time()
-    # run_macro_legalization(node_pos, data, lg_rawdb, args, logger)
+    if args.legalization_lp:
+        run_macro_legalization_LP(node_pos, data, lg_rawdb, args, logger)
+    else:
+        logger.warning("LP Legalization is not enabled. Use gpudp.macroLegalization instead.")
     # align to site/row and check
     if gpudp.macroLegalization(lg_rawdb, data.num_bin_x, data.num_bin_y):
         lg_rawdb.commit()
@@ -411,16 +417,18 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     al_time = time.time()
     gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
     logger.info("Start checking...")
-    if not lg_rawdb.check(get_ori_scale_factor(data)):
-        logger.error("Check failed in Abacus Legalization")
-        logger.info("Start running Greedy Legalization for final refinement...")
-        gpudp.greedyLegalization(lg_rawdb, num_bins_x, num_bins_y, True)
-        logger.info("Start checking...")
+    max_num_iter = 3
+    for i in range(max_num_iter):
         if not lg_rawdb.check(get_ori_scale_factor(data)):
-            logger.error("Check failed in Greedy Legalization.")
-            logger.info("Start running Abacus Legalization for final refinement...")
-            gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
+            logger.error("Check failed in Abacus Legalization")
+            logger.info("Start running Greedy Legalization for final refinement (iter %d/%d)..." % (i, max_num_iter))
+            gpudp.greedyLegalization(lg_rawdb, num_bins_x, num_bins_y, True)
             logger.info("Start checking...")
+            if not lg_rawdb.check(get_ori_scale_factor(data)):
+                logger.error("Check failed in Greedy Legalization.")
+                logger.info("Start running Abacus Legalization for final refinement (iter %d/%d)..." % (i, max_num_iter))
+                gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
+                logger.info("Start checking...")
 
     lg_rawdb.commit()
 

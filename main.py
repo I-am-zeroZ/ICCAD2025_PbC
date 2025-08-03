@@ -84,6 +84,8 @@ def get_option():
     parser.add_argument('--eval_by_external', type=str2bool, default=False, help='eval dp sol by external binary') 
     parser.add_argument('--eval_engine', type=str, default="ntuplace4dr", help='choose eval engine') 
     parser.add_argument('--final_route_eval', type=str2bool, default=False, help='eval placement solution by GR')
+    parser.add_argument('--legalization_lp', type=str2bool, default=False, help='Use LP-based legalization')
+    parser.add_argument('--legalization_lp_use_ilp', type=str2bool, default=False, help='Enable ILP if xy and mixed LP-based legalization fails')
 
     # logging and saver
     parser.add_argument('--log_freq', type=int, default=100)
@@ -120,6 +122,10 @@ def get_option():
 
     if args.custom_path != "":
         get_custom_design_params(args)
+
+    if not args.legalization_lp and args.legalization_lp_use_ilp:
+        print("ILP is enabled but LP is not enabled. LP legalization is enabled automatically.")
+        args.legalization_lp = True
 
     return args
 
