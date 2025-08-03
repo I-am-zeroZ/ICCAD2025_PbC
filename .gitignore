@@ -4,6 +4,7 @@
 __pycache__/
 *.so
 build/
+dist/
 *.log
 *.npy
 *.pt
@@ -15,3 +16,4 @@ data/raw
 misc
 .venv/
 .nfs*
+*.spec
