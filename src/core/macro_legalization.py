@@ -916,10 +916,13 @@ def macro_legalization_multi(macro_info, args, logger):
         best_result = macro_lg_handler(macro_legalization_xy, "xy", solver, best_result, *func_args, max_times=3, edge_type=edge_type)
 
     if not best_result[1]:
-        logger.warning("Both LPs are infeasible. Try ILP version.")
-        macro_lg_handler(macro_legalization_ilp, "ilp", solver, best_result, *func_args, timeLimit=120)
-        if not best_result[1]:
-            logger.error("ILP is infeasible.")
+        if args.legalization_lp_use_ilp:
+            logger.warning("Both LPs are infeasible. Try ILP version.")
+            macro_lg_handler(macro_legalization_ilp, "ilp", solver, best_result, *func_args, timeLimit=120)
+            if not best_result[1]:
+                logger.error("ILP is infeasible.")
+        else:
+            logger.warning("Both LPs are infeasible and ILP is not enabled. The result will not be committed to lg_rawdb.")
 
     # commit the result no matter it is legal or not
     macro_pos, solve_success, displacement, method_name = best_result
