@@ -380,15 +380,20 @@ def run_post_macro_gp(node_pos: torch.Tensor, data: PlaceData, args, logger, num
     # Get movable node info
     mov_node_pos, mov_node_size, expand_ratio = data.get_mov_node_info()
     
-    # Identify macro positions in movable nodes
-    mov_macros_idx = data.is_mov_macro
+    # Identify macro positions in movable nodes - this is the key fix
+    mov_macros_idx = data.is_mov_macro  # This already refers to movable nodes only
+    
+    # sum up is_mov_macro to get the number of movable macros
+    num_mov_macros = mov_macros_idx.sum().item()
+    logger.info(f"Number of movable macros in mov_macros_idx: {num_mov_macros}")
     
     # Create separate tensors to avoid in-place operations on gradient-enabled tensors
     initial_mov_pos = mov_node_pos.clone()
     
     # Set initial macro positions (detached, no gradients)
+    # FIXED: Use mov_node_pos instead of node_pos since mov_macros_idx refers to movable nodes
     with torch.no_grad():
-        initial_mov_pos[mov_macros_idx] = node_pos[mov_macros_idx]
+        initial_mov_pos[mov_macros_idx] = mov_node_pos[mov_macros_idx]
     
     # Create optimizable tensor for standard cells only
     std_cell_mask = ~mov_macros_idx
@@ -398,7 +403,7 @@ def run_post_macro_gp(node_pos: torch.Tensor, data: PlaceData, args, logger, num
     # Create constraint function
     def get_trunc_node_pos_fn(mov_node_size, data):
         node_pos_lb = mov_node_size / 2 + data.die_ll + 1e-4 
-        node_pos_ub = data.die_ur - mov_node_size / 2 - 1e-4  # Fixed the bug here
+        node_pos_ub = data.die_ur - mov_node_size / 2 - 1e-4
         def trunc_node_pos_fn(x):
             x.data.clamp_(min=node_pos_lb, max=node_pos_ub)
             return x
