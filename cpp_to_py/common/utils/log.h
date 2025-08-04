@@ -89,6 +89,10 @@ public:
         _global_log_level = value;
     }
 
+    bool is_verbose() {
+        return LOG_VERBOSE >= _global_log_level;
+    }
+
     template <typename... Args>
     void log(int log_level, const char* format, Args&&... args) {
         if (!verbose_parser_log) {

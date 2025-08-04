@@ -40,27 +40,7 @@ struct SetClockLatency {
     std::optional<Object> clock;
 
     SetClockLatency() = default;
-    SetClockLatency(const Json& json) {
-        std::cout << "Processing SetClockLatency JSON "<<  std::endl;
-        for (auto itr = json.begin(); itr != json.end(); ++itr) {
-            auto& key = itr.key();
-
-            // print out the key for debugging
-            std::cout << key << ": " << unquoted(itr.value()) << std::endl;
-            std::cout << "unquoted: "<< unquoted(itr.value())<< std::endl;
-
-            if (key == "delay") delay = std::stof(unquoted(itr.value()));
-            else if (key == "object_list") object_list = parse_port(unquoted(itr.value()), ObjectType::Get_Pins);
-            else if (key == "-rise") rise.emplace();
-            else if (key == "-fall") fall.emplace();
-            else if (key == "-min") min.emplace();
-            else if (key == "-max") max.emplace();
-            else if (key == "-source") source.emplace();
-            else if (key == "-early") early.emplace();
-            else if (key == "-late") late.emplace();
-            else if (key == "-clock") clock = parse_port(unquoted(itr.value()), ObjectType::Get_Pins);
-        }
-    }
+    SetClockLatency(const Json& json);
 };
 
 struct SetInputDelay {

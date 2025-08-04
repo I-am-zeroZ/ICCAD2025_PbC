@@ -24,7 +24,7 @@ std::string find_tclsh_path() {
     const char *tclsh_path = std::getenv("TCLSH_PATH");  // bundled tclsh inside the temp folder
     if (tclsh_path) {
         // print out the tclsh path
-        std::cout << "C++ found TCLSH_PATH: " << tclsh_path << std::endl;
+        logger.info("C++ found TCLSH_PATH: %s", tclsh_path);
         return std::string(tclsh_path);
     } else {
         return "/usr/bin/tclsh";  // original system environment
@@ -40,10 +40,9 @@ std::string find_tclsh_path() {
 std::filesystem::path get_pyinstall_path(const std::filesystem::path relative_path) {
     const char* meipass = std::getenv("_MEIPASS2");  // PyInstaller sets this if bundled
     if (meipass) {
-        std::cout << "C++ found _MEIPASS2: " << meipass << std::endl;
+        // logger.info("C++ found _MEIPASS2: %s", meipass);
         return std::filesystem::path(meipass) / relative_path;
     } else {
-        // std::cout << "C++ did NOT find _MEIPASS2." << std::endl;
         return std::filesystem::current_path() / relative_path;
     }
 }
@@ -57,7 +56,7 @@ void SDC::read(const std::filesystem::path& path) {
     sdc_json.replace_extension(".json");
 
     // print the path to the JSON file
-    std::cout << "C++ will write SDC commands to: " << sdc_json << std::endl;
+    logger.info("C++ will write SDC commands to: %s", sdc_json.c_str());
 
     if (auto cpid = ::fork(); cpid == -1) {
         logger.error("can't fork sdc reader");
@@ -110,28 +109,28 @@ void SDC::read(const std::filesystem::path& path) {
 
         for (const auto& j : json) {
             if (const auto& c = j["command"]; c == "set_input_delay") {
-                std::cout << "set_input_delay command found" << std::endl;
+                logger.info("set_input_delay command found");
                 commands.emplace_back(std::in_place_type_t<SetInputDelay>{}, j);
             } else if (c == "set_driving_cell") {
-                std::cout << "set_driving_cell command found" << std::endl;
+                logger.info("set_driving_cell command found");
                 commands.emplace_back(std::in_place_type_t<SetDrivingCell>{}, j);
             } else if (c == "set_input_transition") {
-                std::cout << "set_input_transition command found" << std::endl;
+                logger.info("set_input_transition command found");
                 commands.emplace_back(std::in_place_type_t<SetInputTransition>{}, j);
             } else if (c == "set_output_delay") {
-                std::cout << "set_output_delay command found" << std::endl;
+                logger.info("set_output_delay command found");
                 commands.emplace_back(std::in_place_type_t<SetOutputDelay>{}, j);
             } else if (c == "set_load") {
-                std::cout << "set_load command found" << std::endl;
+                logger.info("set_load command found");
                 commands.emplace_back(std::in_place_type_t<SetLoad>{}, j);
             } else if (c == "create_clock") {
-                std::cout << "create_clock command found" << std::endl;
+                logger.info("create_clock command found");
                 commands.emplace_back(std::in_place_type_t<CreateClock>{}, j);
             } else if (c == "set_units") {
-                std::cout << "set_units command found" << std::endl;
+                logger.info("set_units command found");
                 commands.emplace_back(std::in_place_type_t<SetUnits>{}, j);
             } else if (c == "set_clock_latency") {
-                std::cout << "set_clock_latency command found" << std::endl;
+                logger.info("set_clock_latency command found");
                 commands.emplace_back(std::in_place_type_t<SetClockLatency>{}, j);
             } else {
                 logger.error("sdc command %s not supported yet", c);
@@ -165,6 +164,27 @@ SetUnits::SetUnits(const Json& json) {
         } else {
             logger.error("%s: %s not supported", command, std::quoted(key));
         }
+    }
+}
+
+SetClockLatency::SetClockLatency(const Json& json) {
+    logger.info("Processing SetClockLatency JSON");
+    for (auto itr = json.begin(); itr != json.end(); ++itr) {
+        auto& key = itr.key();
+
+            // print out the key for debugging
+            logger.info("key: %s, unquoted: %s", key.c_str(), unquoted(itr.value()).c_str());
+
+            if (key == "delay") delay = std::stof(unquoted(itr.value()));
+            else if (key == "object_list") object_list = parse_port(unquoted(itr.value()), ObjectType::Get_Pins);
+            else if (key == "-rise") rise.emplace();
+            else if (key == "-fall") fall.emplace();
+            else if (key == "-min") min.emplace();
+            else if (key == "-max") max.emplace();
+            else if (key == "-source") source.emplace();
+            else if (key == "-early") early.emplace();
+            else if (key == "-late") late.emplace();
+            else if (key == "-clock") clock = parse_port(unquoted(itr.value()), ObjectType::Get_Pins);
     }
 }
 
