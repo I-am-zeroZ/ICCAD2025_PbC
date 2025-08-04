@@ -641,7 +641,8 @@ void update_timing_cuda(index_type *level_list,
                         int num_pins,
                         bool deterministic,
                         void *void_stream_sta,
-                        void *void_stream_sta_LSE) {
+                        void *void_stream_sta_LSE,
+                        vector<std::string> pin_names) {
     cudaMemset(pinAT_LSE, 0, num_pins * 2 * sizeof(float));
     cudaMemset(pinSlack_grad, 0, num_pins * 2 * sizeof(float));
     int event_stride = 10;
