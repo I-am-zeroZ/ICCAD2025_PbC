@@ -269,11 +269,13 @@ void GTDatabase::readSdc(sdc::SDC& sdc) {
         std::visit(Functors{[this](auto&& cmd) { _read_sdc(cmd); }}, command);
     }
 
-    std::cout << "readSdc done"<<std::endl;
+    logger.info("readSdc done");
 
     // print out all elements in clk_pin_names2clock_latencies
-    for (const auto& [pin, latency] : clk_pin_names2clock_latencies) {
-        std::cout << "Clock pin: " << pin << ", latency: " << latency << std::endl;
+    if (logger.is_verbose()) {
+        for (const auto& [pin, latency] : clk_pin_names2clock_latencies) {
+            logger.verbose("Clock pin: %s, latency: %f", pin.c_str(), latency);
+        }
     }
 
     // string clock_name = clocks.begin()->second.source_name();
@@ -410,7 +412,8 @@ void GTDatabase::_read_sdc(sdc::SetInputTransition& obj) {
 void GTDatabase::_read_sdc(sdc::SetClockLatency& obj) {
     assert(obj.delay && obj.object_list);
 
-    std::cout << "_read_sdc SetClockLatency: " << obj.command << std::endl;
+    // std::cout << "_read_sdc SetClockLatency: " << obj.command << std::endl;
+    logger.verbose("_read_sdc SetClockLatency: %s", obj.command);
 
     std::visit(Functors{[&](sdc::GetPins& get_pins) {
                             // Handle get_pins command
