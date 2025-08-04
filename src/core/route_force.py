@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import os
 import copy
-import torchvision.transforms
+# import torchvision.transforms
 
 
 class RouteCache:
@@ -453,8 +453,8 @@ def cell_congestion_force(
 
 
 def filler_pseudo_wire_force(data, ps, mov_node_pos, mov_node_size, routeforce, cg_mapAll, lhs, rhs):
-    blurrer = torchvision.transforms.GaussianBlur(kernel_size=7, sigma=2)
-    cg_mapAll_blurred: torch.Tensor = blurrer(cg_mapAll.unsqueeze(0)).squeeze(0)
+    # blurrer = torchvision.transforms.GaussianBlur(kernel_size=7, sigma=2)
+    # cg_mapAll_blurred: torch.Tensor = blurrer(cg_mapAll.unsqueeze(0)).squeeze(0)
     meanKrnl = 11
     cg_mapMean = torch.nn.functional.avg_pool2d(cg_mapAll.unsqueeze(0), meanKrnl, 1, padding=meanKrnl // 2).squeeze(0)
     unit_len_x, unit_len_y = routeforce.gcell_steps()

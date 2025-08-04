@@ -475,10 +475,10 @@ def basic_variable(macro_pos, macro_size, macro_fixed, die_info):
     for i in range(num_macros):
         x_value = macro_pos[i][0]
         y_value = macro_pos[i][1]
-        x_set[i].setInitialValue(x_value)
-        y_set[i].setInitialValue(y_value)
-        dx_set[i].setInitialValue(0)
-        dy_set[i].setInitialValue(0)
+        x_set[i].setInitialValue(x_value, check=False)
+        y_set[i].setInitialValue(y_value, check=False)
+        dx_set[i].setInitialValue(0, check=False)
+        dy_set[i].setInitialValue(0, check=False)
     return x_set, y_set, dx_set, dy_set
 
 
@@ -529,7 +529,7 @@ def macro_legalization_xy(args, logger, macro_pos, macro_size, macro_fixed, macr
         )
 
     # 2) Graph Version X:
-    dist_x = (macro_size[:,0] + macro_size[:,0].reshape(-1,1)) / 2
+    dist_x = (macro_size[:,0] + macro_size[:,0].reshape(-1,1)) / 2 * 1.04
     for i in range(num_macros):
         for j in range(num_macros):
             if edge_type[i][j] == -1 or i == j:
@@ -564,7 +564,7 @@ def macro_legalization_xy(args, logger, macro_pos, macro_size, macro_fixed, macr
     edge_type, _, _ = longest_path_refinement(macro_pos, macro_size, macro_fixed, die_info, die_ll, die_ur,
                                               logger, naive=naive, prune=prune)
     logger.debug("Finish Graph Y construction.")
-    dist_y = (macro_size[:,1] + macro_size[:,1].reshape(-1,1)) / 2
+    dist_y = (macro_size[:,1] + macro_size[:,1].reshape(-1,1)) / 2 * 1.04
     for i in range(num_macros):
         for j in range(num_macros):
             if edge_type[i][j] == -1 or i == j:
@@ -652,8 +652,8 @@ def macro_legalization_mix(args, logger, macro_pos, macro_size, macro_fixed, mac
             "NegDisplacement_y_%d" % i,
         )
     logger.debug("Setup lp edge constraints")
-    dist_x = (macro_size[:,0] + macro_size[:,0].reshape(-1,1)) / 2
-    dist_y = (macro_size[:,1] + macro_size[:,1].reshape(-1,1)) / 2
+    dist_x = (macro_size[:,0] + macro_size[:,0].reshape(-1,1)) / 2 * 1.04
+    dist_y = (macro_size[:,1] + macro_size[:,1].reshape(-1,1)) / 2 * 1.04
     for i in range(num_macros):
         for j in range(num_macros):
             if edge_type[i][j] == -1 or i == j:
@@ -916,10 +916,13 @@ def macro_legalization_multi(macro_info, args, logger):
         best_result = macro_lg_handler(macro_legalization_xy, "xy", solver, best_result, *func_args, max_times=3, edge_type=edge_type)
 
     if not best_result[1]:
-        logger.warning("Both LPs are infeasible. Try ILP version.")
-        macro_lg_handler(macro_legalization_ilp, "ilp", solver, best_result, *func_args, timeLimit=120)
-        if not best_result[1]:
-            logger.error("ILP is infeasible.")
+        if args.legalization_lp_use_ilp:
+            logger.warning("Both LPs are infeasible. Try ILP version.")
+            macro_lg_handler(macro_legalization_ilp, "ilp", solver, best_result, *func_args, timeLimit=120)
+            if not best_result[1]:
+                logger.error("ILP is infeasible.")
+        else:
+            logger.warning("Both LPs are infeasible and ILP is not enabled. The result will not be committed to lg_rawdb.")
 
     # commit the result no matter it is legal or not
     macro_pos, solve_success, displacement, method_name = best_result

@@ -6,6 +6,8 @@
 #include "utils.cuh"
 
 namespace gt {
+#define THREADS_PER_PIN 8
+#define THREADS_PER_BLOCK 256
 
 __global__ void RCTreeNet(float *x,
                           float *y,
@@ -25,8 +27,10 @@ __global__ void RCTreeNet(float *x,
                           int *net_is_clock,
                           float cf,
                           float rf) {
-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    if (idx < num_nets) {
+    int idx = blockIdx.x * blockDim.z + threadIdx.z;
+    int attr = threadIdx.x;
+    __shared__ float shared_mem[NUM_ATTR][THREADS_PER_PIN][THREADS_PER_BLOCK / (THREADS_PER_PIN * NUM_ATTR)];
+    if (idx < num_nets && attr < NUM_ATTR) {
         int start_idx = flat_net2pin_start_map[idx];
         int end_idx = flat_net2pin_start_map[idx + 1];
         int root = flat_net2pin_map[start_idx];
@@ -35,7 +39,8 @@ __global__ void RCTreeNet(float *x,
         float root_cap = 0;
 
         // Load
-        for (int i = start_idx + 1; i < end_idx; i++) {
+        shared_mem[threadIdx.x][threadIdx.y][threadIdx.z] = 0;
+        for (int i = start_idx + 1 + threadIdx.y; i < end_idx; i += blockDim.y) {
             int pin_id = flat_net2pin_map[i];
             float x_pin = x[pin2node_map[pin_id]] + pin_offset_x[pin_id];
             float y_pin = y[pin2node_map[pin_id]] + pin_offset_y[pin_id];
@@ -46,49 +51,56 @@ __global__ void RCTreeNet(float *x,
             float pin_res = rf * wl;
             root_cap += pin_cap;
 
-            for (int j = 0; j < NUM_ATTR; j++) {
-                float pin_cap_lib =
-                    isnan(pinCap[pin_id * (NUM_ATTR + 2) + j]) ? pinCap[pin_id * (NUM_ATTR + 2) + 4 + (j >> 1)] : pinCap[pin_id * (NUM_ATTR + 2) + j];
-                float load = pinLoad[pin_id * NUM_ATTR + j];
-
-                pinLoad[pin_id * NUM_ATTR + j] = isnan(load) ? pin_cap + pin_cap_lib : load + pin_cap + pin_cap_lib;
-                pinRootRes[pin_id * NUM_ATTR + j] = pin_res;
-                pinLoad[root * NUM_ATTR + j] = isnan(pinLoad[root * NUM_ATTR + j]) ? pinLoad[pin_id * NUM_ATTR + j]
-                                                                                   : pinLoad[root * NUM_ATTR + j] + pinLoad[pin_id * NUM_ATTR + j];
-            }
-        }
-        // Root
-        for (int j = 0; j < NUM_ATTR; j++) {
             float pin_cap_lib =
-                isnan(pinCap[root * (NUM_ATTR + 2) + j]) ? pinCap[root * (NUM_ATTR + 2) + 4 + (j >> 1)] : pinCap[root * (NUM_ATTR + 2) + j];
-            float load = pinLoad[root * NUM_ATTR + j];
-            pinLoad[root * NUM_ATTR + j] = isnan(load) ? root_cap + pin_cap_lib : load + root_cap + pin_cap_lib;
+                isnan(pinCap[pin_id * (NUM_ATTR + 2) + attr]) ? pinCap[pin_id * (NUM_ATTR + 2) + 4 + (attr >> 1)] : pinCap[pin_id * (NUM_ATTR + 2) + attr];
+            float load = pinLoad[pin_id * NUM_ATTR + attr];
+
+            pinLoad[pin_id * NUM_ATTR + attr] = isnan(load) ? pin_cap + pin_cap_lib : load + pin_cap + pin_cap_lib;
+            pinRootRes[pin_id * NUM_ATTR + attr] = pin_res;
+            // pinLoad[root * NUM_ATTR + attr] = isnan(pinLoad[root * NUM_ATTR + attr]) ? pinLoad[pin_id * NUM_ATTR + attr]
+            //                                                                        : pinLoad[root * NUM_ATTR + attr] + pinLoad[pin_id * NUM_ATTR + attr];
+            shared_mem[threadIdx.x][threadIdx.y][threadIdx.z] += pinLoad[pin_id * NUM_ATTR + attr];
         }
+        __syncwarp();
+        // parallel reduction
+        for (int i = 1; i < THREADS_PER_PIN; i *= 2) {
+            if (threadIdx.y % (i * 2) == 0) {
+                shared_mem[threadIdx.x][threadIdx.y][threadIdx.z] += shared_mem[threadIdx.x][threadIdx.y + i][threadIdx.z];
+            }
+            __syncwarp();
+        }
+        if (threadIdx.y == 0) {
+            pinLoad[root * NUM_ATTR + attr] = shared_mem[threadIdx.x][0][threadIdx.z];
+        
+            // Root
+            float pin_cap_lib =
+                isnan(pinCap[root * (NUM_ATTR + 2) + attr]) ? pinCap[root * (NUM_ATTR + 2) + 4 + (attr >> 1)] : pinCap[root * (NUM_ATTR + 2) + attr];
+            float load = pinLoad[root * NUM_ATTR + attr];
+            pinLoad[root * NUM_ATTR + attr] = isnan(load) ? root_cap + pin_cap_lib : load + root_cap + pin_cap_lib;
+        }
+        // shared_mem[threadIdx.x][threadIdx.y][threadIdx.z] = 0;
+        __syncwarp();
         // Delay
-        for (int i = start_idx + 1; i < end_idx; i++) {
+        for (int i = start_idx + 1 + threadIdx.y; i < end_idx; i += blockDim.y) {
             int pin_id = flat_net2pin_map[i];
-            for (int j = 0; j < NUM_ATTR; j++) {
-                pinRootDelay[pin_id * NUM_ATTR + j] = pinRootRes[pin_id * NUM_ATTR + j] * pinLoad[pin_id * NUM_ATTR + j];
-                pinImpulse[pin_id * NUM_ATTR + j] = 0;
-            }
+            pinRootDelay[pin_id * NUM_ATTR + attr] = pinRootRes[pin_id * NUM_ATTR + attr] * pinLoad[pin_id * NUM_ATTR + attr];
+            pinImpulse[pin_id * NUM_ATTR + attr] = 0;
         }
+        __syncwarp();
         // Impulse
-        for (int i = start_idx + 1; i < end_idx; i++) {
+        for (int i = start_idx + 1 + threadIdx.y; i < end_idx; i += blockDim.y) {
             int pin_id = flat_net2pin_map[i];
-            for (int j = 0; j < NUM_ATTR; j++) {
-                float pin_cap_lib =
-                    isnan(pinCap[pin_id * (NUM_ATTR + 2) + j]) ? pinCap[pin_id * (NUM_ATTR + 2) + 4 + (j >> 1)] : pinCap[pin_id * (NUM_ATTR + 2) + j];
-                float res = pinRootRes[pin_id * NUM_ATTR + j];
-                float cap = pinLoad[pin_id * NUM_ATTR + j];
-                float delay = pinRootDelay[pin_id * NUM_ATTR + j];
-                pinImpulse[pin_id * NUM_ATTR + j] = sqrt(2 * res * cap * delay - delay * delay);
-            }
+            float pin_cap_lib =
+                isnan(pinCap[pin_id * (NUM_ATTR + 2) + attr]) ? pinCap[pin_id * (NUM_ATTR + 2) + 4 + (attr >> 1)] : pinCap[pin_id * (NUM_ATTR + 2) + attr];
+            float res = pinRootRes[pin_id * NUM_ATTR + attr];
+            float cap = pinLoad[pin_id * NUM_ATTR + attr];
+            float delay = pinRootDelay[pin_id * NUM_ATTR + attr];
+            pinImpulse[pin_id * NUM_ATTR + attr] = sqrt(2 * res * cap * delay - delay * delay);
         }
-        if (end_idx - start_idx == 1) {
-            for (int j = 0; j < NUM_ATTR; j++) {
-                pinRootDelay[root * NUM_ATTR + j] = 0;
-                pinImpulse[root * NUM_ATTR + j] = 0;
-            }
+        __syncwarp();
+        if (threadIdx.y == 0 && end_idx - start_idx == 1) {
+            pinRootDelay[root * NUM_ATTR + attr] = 0;
+            pinImpulse[root * NUM_ATTR + attr] = 0;
         }
     }
 }
@@ -112,7 +124,12 @@ void update_rc_timing_cuda(float *x,
                            int *net_is_clock,
                            float cf,
                            float rf) {
-    RCTreeNet<<<BLOCK_NUMBER(num_nets), BLOCK_SIZE>>>(x,
+    int thread_per_pin = THREADS_PER_PIN;
+    int threads_per_block = THREADS_PER_BLOCK;
+    int z_threads = threads_per_block / (thread_per_pin * NUM_ATTR);
+    dim3 bs(NUM_ATTR, thread_per_pin, z_threads);
+    int num_blocks = (num_nets + z_threads - 1) / z_threads;
+    RCTreeNet<<<num_blocks, bs>>>(x,
                                                       y,
                                                       pin_offset_x,
                                                       pin_offset_y,

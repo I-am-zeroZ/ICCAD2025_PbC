@@ -7,6 +7,8 @@ from cpp_to_py import gpudp, routedp
 import numba as nb
 import os
 import time
+# import dependencies for post-macro GP
+
 
 
 class PreprocessDatabaseCache:
@@ -305,7 +307,7 @@ def commit_to_node_pos(node_pos: torch.Tensor, data:PlaceData, dp_rawdb):
     return node_pos
 
 
-def run_macro_legalization(node_pos, data: PlaceData, lg_rawdb, args, logger):
+def run_macro_legalization_LP(node_pos, data: PlaceData, lg_rawdb, args, logger):
     if data.num_movable_macros == 0 or (data.num_movable_macros == 1 and data.num_fixed_macros == 0):
         return True
     if data.num_fixed_macros != 0:
@@ -330,6 +332,9 @@ def run_macro_legalization(node_pos, data: PlaceData, lg_rawdb, args, logger):
     )
     # Macro legalization
     macro_pos, solve_success = macro_legalization_multi(macro_info, args, logger)
+    if not solve_success:
+        logger.warning("LP-based macro legalization failed. Skipping commit to lg_rawdb.")
+        return False
     node_pos_cache = node_pos.clone()
     node_pos_cache[data.is_macro] = torch.from_numpy(macro_pos).to(node_pos.device)
     node_pos[mov_lhs:mov_rhs] = node_pos_cache[mov_lhs:mov_rhs]
@@ -351,7 +356,10 @@ def macro_legalization_main(node_pos: torch.Tensor, data: PlaceData, args, logge
         data.num_macros, data.num_movable_macros
     ))
     ml_time = time.time()
-    run_macro_legalization(node_pos, data, lg_rawdb, args, logger)
+    if args.legalization_lp:
+        run_macro_legalization_LP(node_pos, data, lg_rawdb, args, logger)
+    else:
+        logger.warning("LP Legalization is not enabled. Use gpudp.macroLegalization instead.")
     # align to site/row and check
     if gpudp.macroLegalization(lg_rawdb, data.num_bin_x, data.num_bin_y):
         lg_rawdb.commit()
@@ -364,7 +372,6 @@ def macro_legalization_main(node_pos: torch.Tensor, data: PlaceData, args, logge
     logger.info("***** Finish Macro Legalization, HPWL: %.6E Time: %.4f *****" % (
         get_obj_hpwl(node_pos, data, args).item(), time.time() - ml_time
     ))
-
 
 def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     # CPU legalization
@@ -410,9 +417,18 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     al_time = time.time()
     gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
     logger.info("Start checking...")
-    if not lg_rawdb.check(get_ori_scale_factor(data)):
-        logger.error("Check failed in Abacus Legalization")
-    logger.info("Finish Abacus Legalization. Time: %.4f" % (time.time() - al_time))
+    max_num_iter = 3
+    for i in range(max_num_iter):
+        if not lg_rawdb.check(get_ori_scale_factor(data)):
+            logger.error("Check failed in Abacus Legalization")
+            logger.info("Start running Greedy Legalization for final refinement (iter %d/%d)..." % (i, max_num_iter))
+            gpudp.greedyLegalization(lg_rawdb, num_bins_x, num_bins_y, True)
+            logger.info("Start checking...")
+            if not lg_rawdb.check(get_ori_scale_factor(data)):
+                logger.error("Check failed in Greedy Legalization.")
+                logger.info("Start running Abacus Legalization for final refinement (iter %d/%d)..." % (i, max_num_iter))
+                gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
+                logger.info("Start checking...")
 
     lg_rawdb.commit()
 
@@ -612,12 +628,13 @@ def write_placement(node_pos, gpdb, id, data: PlaceData, args, logger):
     if not os.path.exists(os.path.dirname(prefix)):
         os.makedirs(os.path.dirname(prefix))
     start_write_time = time.time()
-    if args.write_global_placement and data.dataset_format == "bookshelf":
+    if args.write_global_placement and (data.dataset_format == "bookshelf" or args.write_placement_format == "bookshelf"):
         logger.info("Use python to generate .pl file")
         data.write_pl(node_pos, prefix)
     else:
         commit_node_pos_to_gpdb(node_pos, gpdb, data)
-        gpdb.write_placement(prefix)
+        user_format = args.write_placement_format
+        gpdb.write_placement(prefix, user_format)
     logger.info("Write placement in %s. Time: %.4f" % (prefix, time.time() - start_write_time))
     return prefix
 

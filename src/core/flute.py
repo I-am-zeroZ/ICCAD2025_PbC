@@ -1,4 +1,5 @@
 from cpp_to_py import flute_cpp
+from utils import get_pyinstall_path
 import torch
 import numpy as np
 
@@ -7,12 +8,12 @@ class Flute(object):
 
     @staticmethod
     def register(num_threads_=1, POWVFILE="thirdparty/flute/POWV9.dat", POSTFILE="thirdparty/flute/POST9.dat"):
-        Flute.read_lut(POWVFILE, POSTFILE)
+        Flute.read_lut(get_pyinstall_path(POWVFILE), get_pyinstall_path(POSTFILE))
         Flute.num_threads = num_threads_
         
     @staticmethod
     def read_lut(POWVFILE, POSTFILE):
-        flute_cpp.read_lut(POWVFILE, POSTFILE)  # only need to execute read_lut once
+        flute_cpp.read_lut(get_pyinstall_path(POWVFILE), get_pyinstall_path(POSTFILE))  # only need to execute read_lut once
 
     @staticmethod
     def flute_wl(xs: list, ys: list):

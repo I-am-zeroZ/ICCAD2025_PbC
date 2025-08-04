@@ -32,7 +32,15 @@ std::shared_ptr<gt::GPUTimer> create_gputimer(const py::dict& kwargs,
 
     std::shared_ptr<gt::GPUTimer> gputimer = std::make_shared<gt::GPUTimer>(gtdb, timing_raw_db);
 
-    readLUT("thirdparty/flute_mp/lut.ICCAD2015/POWV9.dat", "thirdparty/flute_mp/lut.ICCAD2015/POST9.dat");
+    const char *meipass = std::getenv("_MEIPASS2");
+    if (meipass) {
+        // We change the path from flute_mp to flute because the underscore may lead to bug in PyInstaller
+        std::string powv_path = std::string(meipass) + "/thirdparty/flute_mp/lut.ICCAD2015/POWV9.dat";
+        std::string post_path = std::string(meipass) + "/thirdparty/flute_mp/lut.ICCAD2015/POST9.dat";
+        readLUT(powv_path.c_str(), post_path.c_str());
+    } else {
+        readLUT("thirdparty/flute_mp/lut.ICCAD2015/POWV9.dat", "thirdparty/flute_mp/lut.ICCAD2015/POST9.dat");
+    }
     
     return gputimer;
 }

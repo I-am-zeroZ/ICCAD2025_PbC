@@ -1,4 +1,58 @@
 # ICCAD 2025 PC: Xplace Experiments
+## 0. Instructions for ICCAD Competition
+0. Prepare the environment:
+    - Run the docker container:
+    ```
+    docker run --gpus all -it -v <root folder of your code>:/workspace -w /workspace iccad25_probc_env:latest bash
+    ```
+    - Activate Python environment
+    ```
+    source /opt/conda/etc/profile.d/conda.sh
+    source /opt/conda/etc/profile.d/mamba.sh
+    mamba activate probC_env
+    ```
+1. Install dependencies: 
+    ```
+    bash install.sh
+    ```
+2. Compile packages: 
+    ```
+    bash build.sh
+    ```
+3. Run test case (development): 
+    ```
+    bash run.sh <path-to-design> <path-to-ASAP7>
+    ```
+    . For instance: `bash run.sh aes_cipher_top/ ASAP7/` if the design files are located at the root directory.
+4. Get the result file (`def` file): The results will be written at the directory : `result/<design_name>_eval/output`. Furthermore, the program will also print the path:
+    ```
+    [  12.014] GP Time: 2.4408 LG Time: 0.0281 DP Time: 0.1358 Total Place Time: 7.3523
+
+    =========================================================
+    Evaluation results are saved in: result/aes_cipher_top_eval/output/placement_aes_cipher_top_dp.def
+    =========================================================
+    ```
+
+5. Deploy Xplace for production use (ICCAD contest submission):
+    ```
+    bash deploy.sh <path-to-ASAP7>
+    ```
+    The file `solution.tar.gz` will be generated under the project's root directory, and the structure of the solution directory is:
+    ```
+    solution
+    ├── data
+    │   └── raw
+    ├── main
+    │   ├── _internal
+    │   └── main
+    ├── run.sh
+    └── setup_environment.sh
+
+    4 directories, 3 files
+    ```
+
+
+## 
 Xplace: An Extremely Fast and Extensible Global Placement Framework from https://github.com/cuhk-eda/Xplace.
 
 ## 1. How to Build
@@ -25,6 +79,7 @@ make -j40 && make install
 - [Python](https://www.python.org/) >= 3.8
 - [PyTorch](https://pytorch.org/) >= 1.12.0
 - [Cairo](https://www.cairographics.org/)
+- [Tclsh](https://wiki.tcl-lang.org/page/tclsh)
 - [Innovus®](https://www.cadence.com/content/cadence-www/global/en_US/home/tools/digital-design-and-signoff/soc-implementation-and-floorplanning/innovus-implementation-system.html) (version 20.14, optional, for detailed routing and design rule checking)
 
 ## 2. How to Run

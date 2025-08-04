@@ -179,7 +179,7 @@ public:
     void load();
     void setup();  // call after read
     void reset();
-    void save(const std::string& given_prefix);
+    void save(const std::string_view given_prefix, const std::string_view format);
 
     /* defined in io/file_lefdef_db.cpp */
 public:
@@ -203,6 +203,7 @@ public:
     bool readBSWts(const std::string& file);
     bool readBSPl(const std::string& file);
     bool writeBSPl(const std::string& file);
+    bool writeBSPl(const std::string& file, const int siteW_);
 
     bool readVerilog(const std::string& file);
     bool readVerilog_yy(const std::string &file);

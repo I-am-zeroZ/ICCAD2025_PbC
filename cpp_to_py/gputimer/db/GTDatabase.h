@@ -77,6 +77,7 @@ public:
     void ExtractTimingGraph();
     void readSpef(const std::string& file);
     void readSdc(sdc::SDC& sdc);
+    void _read_sdc(sdc::SetClockLatency& obj);
     void _read_sdc(sdc::SetInputDelay&);
     void _read_sdc(sdc::SetDrivingCell&);
     void _read_sdc(sdc::SetInputTransition&);
@@ -105,6 +106,7 @@ public:
     unordered_map<std::string, Clock> clocks;
     unordered_map<string, index_type> primary_input2pin_id;
     unordered_map<string, index_type> primary_output2pin_id;
+    std::unordered_map<std::string, float> clk_pin_names2clock_latencies;
 
     vector<STAPin*> STA_pins;
     vector<int> endpoints_id;
@@ -237,6 +239,9 @@ public:
     torch::Tensor pinAT;
     torch::Tensor pinImpulse;
     torch::Tensor pinRootDelay;
+    torch::Tensor pinAT_LSE;
+    // torch::Tensor pinAT_LSE_weight;
+    torch::Tensor pinSlack_grad;
 
     // Timer RC Tree variables
     /// @param endpoints_id             Index of the endpoints

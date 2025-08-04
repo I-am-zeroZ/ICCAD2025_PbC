@@ -1,3 +1,19 @@
+import os
+import sys
+if getattr(sys, 'frozen', False):
+    # Running in a PyInstaller bundle
+    os.environ["_MEIPASS"] = sys._MEIPASS
+    os.environ["_MEIPASS2"] = sys._MEIPASS
+    # resolve the path of tclsh using PATH environment variable $(which tclsh)
+    print("Running in a PyInstaller bundle")
+else:
+    # Running a regular .py script
+    print("Running a regular .py script")
+tclsh_path = os.popen("which tclsh").read().strip()
+print("tclsh_path: ", tclsh_path)
+os.environ["TCLSH_PATH"] = tclsh_path
+# END of ENVSETUP
+
 from utils import *
 from src import run_placement_main, Flute
 
@@ -68,6 +84,8 @@ def get_option():
     parser.add_argument('--eval_by_external', type=str2bool, default=False, help='eval dp sol by external binary') 
     parser.add_argument('--eval_engine', type=str, default="ntuplace4dr", help='choose eval engine') 
     parser.add_argument('--final_route_eval', type=str2bool, default=False, help='eval placement solution by GR')
+    parser.add_argument('--legalization_lp', type=str2bool, default=False, help='Use LP-based legalization')
+    parser.add_argument('--legalization_lp_use_ilp', type=str2bool, default=False, help='Enable ILP if xy and mixed LP-based legalization fails')
 
     # logging and saver
     parser.add_argument('--log_freq', type=int, default=100)
@@ -82,14 +100,17 @@ def get_option():
     # placement output
     parser.add_argument('--draw_placement', type=str2bool, default=False, help='draw placement') 
     parser.add_argument('--write_placement', type=str2bool, default=True, help='write placement result') 
+    parser.add_argument('--write_placement_format', type=str, default="", help='write placement result format') 
     parser.add_argument('--write_global_placement', type=str2bool, default=False, help='write global placement result') 
     parser.add_argument('--output_dir', type=str, default="output", help='output directory') 
     parser.add_argument('--output_prefix', type=str, default="placement", help='prefix of placement output file') 
 
+
     args = parser.parse_args()
 
-    args.exp_id = datetime.datetime.now().strftime('%Y-%m-%d-%H:%M:%S') + args.exp_id
-    args.exp_id = "{}_{}".format(args.exp_id, args.design_name)
+    if args.exp_id == "":
+        args.exp_id = datetime.datetime.now().strftime('%Y-%m-%d-%H:%M:%S') + args.exp_id
+        args.exp_id = "{}_{}".format(args.exp_id, args.design_name)
 
     if args.dataset == "ispd2015":
         print("We haven't yet support fence region in ispd2015, use ispd2015_fix instead")
@@ -101,6 +122,10 @@ def get_option():
 
     if args.custom_path != "":
         get_custom_design_params(args)
+
+    if not args.legalization_lp and args.legalization_lp_use_ilp:
+        print("ILP is enabled but LP is not enabled. LP legalization is enabled automatically.")
+        args.legalization_lp = True
 
     return args
 

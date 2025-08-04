@@ -20,6 +20,33 @@ std::unique_ptr<char*, std::function<void(char**)>> c_args(const std::vector<std
     return ptr;
 }
 
+std::string find_tclsh_path() {
+    const char *tclsh_path = std::getenv("TCLSH_PATH");  // bundled tclsh inside the temp folder
+    if (tclsh_path) {
+        // print out the tclsh path
+        logger.info("C++ found TCLSH_PATH: %s", tclsh_path);
+        return std::string(tclsh_path);
+    } else {
+        return "/usr/bin/tclsh";  // original system environment
+    }
+    // const char* meipass = std::getenv("_MEIPASS2");  // PyInstaller sets this if bundled
+    // if (meipass) {
+    //     return std::getenv("TCLSH_PATH");  // bundled tclsh inside the temp folder
+    // } else {
+    //     return "/usr/bin/tclsh";  // original system environment
+    // }
+}
+
+std::filesystem::path get_pyinstall_path(const std::filesystem::path relative_path) {
+    const char* meipass = std::getenv("_MEIPASS2");  // PyInstaller sets this if bundled
+    if (meipass) {
+        // logger.info("C++ found _MEIPASS2: %s", meipass);
+        return std::filesystem::path(meipass) / relative_path;
+    } else {
+        return std::filesystem::current_path() / relative_path;
+    }
+}
+
 void SDC::read(const std::filesystem::path& path) {
     logger.infoif(!std::filesystem::exists(path), "sdc file %s doesn't exist", path.c_str());
     logger.info("loading sdc %s", path.c_str());
@@ -28,20 +55,25 @@ void SDC::read(const std::filesystem::path& path) {
     auto sdc_json = sdc_path;
     sdc_json.replace_extension(".json");
 
+    // print the path to the JSON file
+    logger.info("C++ will write SDC commands to: %s", sdc_json.c_str());
+
     if (auto cpid = ::fork(); cpid == -1) {
         logger.error("can't fork sdc reader");
         return;
     }
     // child
     else if (cpid == 0) {
-#define TCLSH_PATH "/usr/bin/tclsh"
-        auto sdc_home = std::filesystem::current_path() / "cpp_to_py" / "common" / "lib" / "sdc";
+//#define TCLSH_PATH "/usr/bin/tclsh"
+        std::string tclsh_path = find_tclsh_path();
+        auto sdc_home = get_pyinstall_path(std::filesystem::path("cpp_to_py") / "common" / "lib" / "sdc");
         if (::chdir(sdc_home.c_str()) == -1) {
             logger.error("can't enter into %s", sdc_home.c_str());
             ::exit(EXIT_FAILURE);
         }
-
-        std::vector<std::string> args{TCLSH_PATH, "sdc.tcl", sdc_path.c_str(), sdc_json.c_str()};
+        
+        //std::vector<std::string> args{TCLSH_PATH, "sdc.tcl", sdc_path.c_str(), sdc_json.c_str()};
+        std::vector<std::string> args{tclsh_path, "sdc.tcl", sdc_path.c_str(), sdc_json.c_str()};
 
         ::execvp(args[0].c_str(), c_args(args).get());
         logger.error("exec failed: %s", strerror(errno));
@@ -68,7 +100,6 @@ void SDC::read(const std::filesystem::path& path) {
                 logger.info("sdc reader continued");
             }
         } while (!WIFEXITED(s) && !WIFSIGNALED(s));
-
         std::ifstream ifs(sdc_json);
 
         logger.infoif(!ifs, "failed to open %s", sdc_json);
@@ -78,19 +109,29 @@ void SDC::read(const std::filesystem::path& path) {
 
         for (const auto& j : json) {
             if (const auto& c = j["command"]; c == "set_input_delay") {
+                logger.info("set_input_delay command found");
                 commands.emplace_back(std::in_place_type_t<SetInputDelay>{}, j);
             } else if (c == "set_driving_cell") {
+                logger.info("set_driving_cell command found");
                 commands.emplace_back(std::in_place_type_t<SetDrivingCell>{}, j);
             } else if (c == "set_input_transition") {
+                logger.info("set_input_transition command found");
                 commands.emplace_back(std::in_place_type_t<SetInputTransition>{}, j);
             } else if (c == "set_output_delay") {
+                logger.info("set_output_delay command found");
                 commands.emplace_back(std::in_place_type_t<SetOutputDelay>{}, j);
             } else if (c == "set_load") {
+                logger.info("set_load command found");
                 commands.emplace_back(std::in_place_type_t<SetLoad>{}, j);
             } else if (c == "create_clock") {
+                logger.info("create_clock command found");
                 commands.emplace_back(std::in_place_type_t<CreateClock>{}, j);
             } else if (c == "set_units") {
+                logger.info("set_units command found");
                 commands.emplace_back(std::in_place_type_t<SetUnits>{}, j);
+            } else if (c == "set_clock_latency") {
+                logger.info("set_clock_latency command found");
+                commands.emplace_back(std::in_place_type_t<SetClockLatency>{}, j);
             } else {
                 logger.error("sdc command %s not supported yet", c);
             }
@@ -123,6 +164,27 @@ SetUnits::SetUnits(const Json& json) {
         } else {
             logger.error("%s: %s not supported", command, std::quoted(key));
         }
+    }
+}
+
+SetClockLatency::SetClockLatency(const Json& json) {
+    logger.info("Processing SetClockLatency JSON");
+    for (auto itr = json.begin(); itr != json.end(); ++itr) {
+        auto& key = itr.key();
+
+            // print out the key for debugging
+            logger.info("key: %s, unquoted: %s", key.c_str(), unquoted(itr.value()).c_str());
+
+            if (key == "delay") delay = std::stof(unquoted(itr.value()));
+            else if (key == "object_list") object_list = parse_port(unquoted(itr.value()), ObjectType::Get_Pins);
+            else if (key == "-rise") rise.emplace();
+            else if (key == "-fall") fall.emplace();
+            else if (key == "-min") min.emplace();
+            else if (key == "-max") max.emplace();
+            else if (key == "-source") source.emplace();
+            else if (key == "-early") early.emplace();
+            else if (key == "-late") late.emplace();
+            else if (key == "-clock") clock = parse_port(unquoted(itr.value()), ObjectType::Get_Pins);
     }
 }
 

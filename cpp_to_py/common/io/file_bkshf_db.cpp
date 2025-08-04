@@ -1117,7 +1117,7 @@ bool Database::writeBSPl(const std::string& file) {
         return false;
     }
     fs << "UCLA pl 1.0\n";
-    fs << "# User   : Chinese University of Hong Kong\n\n";
+    fs << "# User   : National Yang-Ming Chiao-Tung University\n\n";
     for (auto cell : this->cells) {
         fs << '\t' << std::left << std::setw(60) << cell->name() << std::right << std::setw(8) << cell->lx() / siteW
            << std::setw(8) << cell->ly() / siteW << " : N";
@@ -1133,3 +1133,29 @@ bool Database::writeBSPl(const std::string& file) {
     fs.close();
     return true;
 }
+
+// En-Ming: Hot fix for iccad2025 test case
+bool Database::writeBSPl(const std::string& file, const int siteW_) {
+    std::ofstream fs(file.c_str());
+    if (!fs.good()) {
+        logger.error("cannot open file: %s", file.c_str());
+        return false;
+    }
+    fs << "UCLA pl 1.0\n";
+    fs << "# User   : National Yang-Ming Chiao-Tung University\n\n";
+    for (auto cell : this->cells) {
+        fs << '\t' << std::left << std::setw(60) << cell->name() << std::right << std::setw(8) << cell->lx() / siteW_
+           << std::setw(8) << cell->ly() / siteW_ << " : N";
+        if (cell->fixed()) {
+            if (cell->width() / siteW_ == 1 && cell->height() / siteW_ == 1) {
+                fs << " /FIXED_NI";
+            } else {
+                fs << " /FIXED";
+            }
+        }
+        fs << std::endl;
+    }
+    fs.close();
+    return true;
+}
+
