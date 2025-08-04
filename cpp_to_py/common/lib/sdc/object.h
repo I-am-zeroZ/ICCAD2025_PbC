@@ -56,6 +56,21 @@ using Object = std::variant<CurrentDesign,
                             GetLibPins,
                             AllRegisters>;
 
-Object parse_port(const std::string&);
+enum ObjectType {
+    Current_Design,
+    Get_Clocks,
+    All_Clocks,
+    Get_Ports,
+    All_Inputs,
+    All_Outputs,
+    Get_Pins,
+    Get_Cells,
+    Get_Nets,
+    Get_Libs,
+    Get_Lib_Cells,
+    Get_Lib_Pins,
+    All_Registers
+};
 
+Object parse_port(const std::string&, ObjectType type = ObjectType::Get_Ports);
 };  // namespace gt::sdc

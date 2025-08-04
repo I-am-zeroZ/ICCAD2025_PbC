@@ -53,7 +53,9 @@ ATTRIBUTE_BEGIN "(*"
 ATTRIBUTE_END   "*)"
 
 /* Name rule http://www.asic-world.com/verilog/syntax1.html */
-NAME           [_a-zA-Z][$_a-zA-Z0-9]*{0,1023}
+NAME           [_a-zA-Z\[\]][$_a-zA-Z0-9\[\]]*
+/* Hierarchical name rule for dot-separated identifiers */
+HIERARCHICAL_NAME [_a-zA-Z\[\]][$_a-zA-Z0-9\[\]]*([\.\/][_a-zA-Z\[\]][$_a-zA-Z0-9\[\]]*)*
 /* 
    Check the escape rule inside character class 
    https://www.regular-expressions.info/charclass.html
@@ -75,6 +77,7 @@ EXP            [-+]?[0-9]+"."?[0-9]*"E"[-+]?[0-9]+
 %}
 
 <*>{SPACE} { /* ignore any space */ }
+<*>"{"|"}" { /* ignore braces */ }
 {NEWLINE}  { // Update line numbers 
              loc->lines();
              // return( token::NEWLINE ); 
@@ -105,7 +108,7 @@ EXP            [-+]?[0-9]+"."?[0-9]*"E"[-+]?[0-9]+
 <in_attribute>{ATTRIBUTE_END} { BEGIN(INITIAL); }
 
 
-":"|"."|"{"|"}"|"["|"]"|","|"*"|";"|"="|"-"|"+"|"|"|"("|")" {
+":"|"."|","|"*"|";"|"="|"-"|"+"|"|"|"("|")" {
   return yytext[0];
 }
 
@@ -126,9 +129,14 @@ SUPPLY1   { return token::SUPPLY1; }
 assign    { return token::ASSIGN; }
 
 
-{ESCAPED_NAME}  { 
+{ESCAPED_NAME}  {
   yylval->build<std::string>(yytext);
   return token::ESCAPED_NAME;
+}
+
+{HIERARCHICAL_NAME} { 
+  yylval->build<std::string>( yytext );
+  return token::NAME;
 }
 
 {NAME} { 

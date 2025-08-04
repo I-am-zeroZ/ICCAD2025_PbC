@@ -20,4 +20,3 @@ popd
 pip3 install torch==2.0.0+cu118 --index-url https://download.pytorch.org/whl/cu118
 # pip3 install torch==2.0.0+cu118 torchvision==0.15.1+cu118 --index-url https://download.pytorch.org/whl/cu118
 pip3 install -r requirements.txt
-pip3 install pyinstaller

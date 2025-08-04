@@ -25,7 +25,7 @@ def main():
     design_names = os.listdir(f"data/raw/{dataset}")
     args = get_option()
     logger = setup_logger(args, sys.argv)
-    REPEAT = 1
+    REPEAT = 20
     results = json.load(open("timer_results.json", "r"))
     for design_name in design_names:
         if "superblue" not in design_name and "aes" not in design_name:
@@ -69,10 +69,10 @@ def main():
         # print("arc delay with metadata before dumped")
         
         # timing analysis for normalized FLUTE RC tree
-        st = time.time()
         gputimer.update_timing_eval(data.node_pos)
-        # for i in range(REPEAT):
-        #     gputimer.update_timing(data.node_pos)
+        st = time.time()
+        for i in range(REPEAT):
+            gputimer.update_timing(data.node_pos)
         wns_early, tns_early, wns_late, tns_late = gputimer.report_timing_slack()
         et = time.time()
         time_per_repeat = (et - st) / REPEAT * 1e3

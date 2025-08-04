@@ -57,14 +57,11 @@ print(pyinstaller_args)
 PyInstaller.__main__.run(pyinstaller_args)
 
 # Copy run.sh to dist/main
-shutil.copy('run.sh', 'dist/run.sh')
+shutil.copy('run_deploy.sh', 'dist/run.sh')
 
-# Parse python3 main.py to ./main in run.sh
-with open('dist/run.sh', 'r') as f:
-    lines = f.readlines()
+import pulp
+pulp_path = pulp.__path__[0]
+print("pulp_path:")
+print(pulp_path)
 
-with open('dist/run.sh', 'w') as f:
-    for line in lines:
-        if line.startswith('python3 main.py'):
-            line = line.replace('python3 main.py', './main/main')
-        f.write(line)
+shutil.copytree(pulp_path, 'dist/main/_internal/pulp')

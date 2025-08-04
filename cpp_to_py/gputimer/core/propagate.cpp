@@ -35,10 +35,17 @@ void update_timing_cuda(index_type *level_list,
                         GPULutAllocator *d_allocator,
                         int num_pins,
                         bool deterministic,
-                        vector<string> pin_names);
+                        void *void_stream_sta,
+                        void *void_stream_sta_LSE,
+                        vector<std::string> pin_names);
 
 
 void GPUTimer::update_timing() {
+    // timing_arc_from_pin_id and timing_arc_to_pin_id contains indexes for pin_names
+    // src pin names and sink pin names can be accessed by pin_names[index]
+    // Notes for clock latency integration into update_timing:
+    // AT(to) += clk_latency(from);
+    // RAT(to) += clk_latency(to);
     update_timing_cuda(level_list,
                        level_list_end_cpu,
                        pin_forward_arc_list_end,
@@ -70,7 +77,9 @@ void GPUTimer::update_timing() {
                        d_allocator,
                        num_pins,
                        true,
-                       gtdb.pin_names);  // Pass pin names to the CUDA function
+                       stream_sta,
+                       stream_sta_LSE,
+                       gtdb.pin_names);
 }
 
 }  // namespace gt

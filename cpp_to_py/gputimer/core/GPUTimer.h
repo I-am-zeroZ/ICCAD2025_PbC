@@ -130,6 +130,9 @@ public:
 
     torch::Tensor pin_slacks;
     torch::Tensor endpoint_slacks;
+
+private:
+    void *stream_sta, *stream_sta_LSE;
 };
 
 }  // namespace gt
