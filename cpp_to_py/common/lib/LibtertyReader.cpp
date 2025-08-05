@@ -472,7 +472,7 @@ void CellLib::read(const std::string& file) {
             lib_cells_[libterty_cell->name] = libterty_cell;
 
             auto cell_base_type = get_cell_base_type(libterty_cell->name);
-            lib_cells_base_type2sizes_[std::get<0>(cell_base_type) + std::get<1>(cell_base_type)].push_back(std::get<2>(cell_base_type));
+            lib_cells_base_type2sizes_[std::get<0>(cell_base_type) + std::get<1>(cell_base_type)].push_back(libterty_cell->name);
         } else if (*itr == "}") {
             stack--;
         } else if (*itr == "{") {

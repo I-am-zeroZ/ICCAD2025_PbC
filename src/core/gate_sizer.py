@@ -47,31 +47,7 @@ class GateSizer:
     
     def write_cell_type_changes(self, filename: str):
         self.rawdb.write_cell_type_changes(filename)
-    
-    def revert_cell_type_changes(self, reset_changes: bool):
-        self.rawdb.revert_cell_type_changes(reset_changes)
-    
-    def change_cell_type(self, cell_name: str, new_cell_type: str) -> bool:
-        """
-        Change a cell to a different type.
         
-        Args:
-            cell_name: Name of the cell to change
-            new_cell_type: New cell type name
-            
-        Returns:
-            True if successful, False otherwise
-        """
-        if not self.rawdb.change_cell_type(cell_name, new_cell_type):
-            return False
-        
-        # Update timing_arc_id_map if gputimer is available
-        if self.gputimer is not None:
-            old_cell_type = self._get_old_cell_type(cell_name)  # This would need to be tracked
-            self.gputimer.update_timing_luts_for_cell_change(cell_name, old_cell_type, new_cell_type)
-        
-        return True
-    
     def change_cell_type_by_power(self, cell_name: str, target_power: float) -> bool:
         """
         Change a cell to the best matching size based on target power.
@@ -155,9 +131,10 @@ class GateSizer:
         """
         current_cell_type = self.get_cell_type(cell_name)
         new_cell_type = self.rawdb.increase_cell_size(cell_name)
-        if self.gputimer is not None and current_cell_type != new_cell_type:
+        if self.gputimer is not None and current_cell_type != new_cell_type and new_cell_type != "":
             self.gputimer.update_timing_luts_for_cell_change(cell_name, current_cell_type, new_cell_type)
-        return True
+            return True
+        return False
     
     def decrease_cell_size(self, cell_name: str) -> bool:
         """
@@ -172,9 +149,10 @@ class GateSizer:
         """
         current_cell_type = self.get_cell_type(cell_name)
         new_cell_type = self.rawdb.decrease_cell_size(cell_name)
-        if self.gputimer is not None and current_cell_type != new_cell_type:
+        if self.gputimer is not None and current_cell_type != new_cell_type and new_cell_type != "":
             self.gputimer.update_timing_luts_for_cell_change(cell_name, current_cell_type, new_cell_type)
-        return True
+            return True
+        return False
     
     def commit_timing_updates(self) -> bool:
         """
@@ -190,61 +168,11 @@ class GateSizer:
         else:
             self.logger.warning("No gputimer available - no timing updates to commit")
             return False
-    
-    def size_cells_by_power_budget(self, cell_names: List[str], 
-                                  power_budget: float, 
-                                  auto_commit: bool = False) -> Dict[str, str]:
-        """
-        Size multiple cells to fit within a power budget.
-        Note: Call commit_timing_updates() after this method to sync to GPU.
-        
-        Args:
-            cell_names: List of cell names to size
-            power_budget: Total power budget
-            auto_commit: If True, automatically commit timing updates to GPU
             
-        Returns:
-            Dictionary mapping cell names to their new cell types
-        """
-        result = {}
-        remaining_budget = power_budget
-        
-        # Sort cells by current power (largest first for better optimization)
-        cell_powers = [(name, self.get_cell_power(self._get_current_cell_type(name))) 
-                      for name in cell_names]
-        cell_powers.sort(key=lambda x: x[1], reverse=True)
-        
-        for cell_name, current_power in cell_powers:
-            if remaining_budget <= 0:
-                break
-                
-            # Try to find a cell size that fits in the remaining budget
-            available_sizes = self.get_available_cell_sizes(cell_name)
-            best_size = None
-            best_power = float('inf')
-            
-            for size in available_sizes:
-                size_power = self.get_cell_power(size)
-                if 0 < size_power <= remaining_budget and size_power < best_power:
-                    best_size = size
-                    best_power = size_power
-            
-            if best_size and best_size != self._get_current_cell_type(cell_name):
-                if hasattr(self.rawdb, 'change_cell_type') and self.rawdb.change_cell_type(cell_name, best_size):
-                    result[cell_name] = best_size
-                    remaining_budget -= best_power
-                    self.logger.info(f"Sized cell {cell_name} to {best_size} "
-                                   f"(power: {best_power:.4f}, remaining budget: {remaining_budget:.4f})")
-        
-        # Optionally commit timing updates to GPU
-        if auto_commit and result:
-            self.commit_timing_updates()
-        
-        return result
-        
     
     def adaptive_sizing_by_slack(self, cell_slack_pairs: List[Tuple[str, float]], 
-                                slack_threshold: float = 0.0,
+                                slack_increase_threshold: float = 0.0,
+                                slack_decrease_threshold: float = 1e3,
                                 auto_commit: bool = False) -> Dict[str, str]:
         """
         Adaptively size cells based on their timing slack.
@@ -264,37 +192,27 @@ class GateSizer:
         sorted_cells = sorted(cell_slack_pairs, key=lambda x: x[1])
         
         for cell_name, slack in sorted_cells:
-            if slack < slack_threshold:
+            if slack < slack_increase_threshold:
                 # Timing violation - try to upsize
                 # get fanout degree of the cell
                 success = False
                 success = self.increase_cell_size(cell_name)
                 if success:
                     result[cell_name] = "upsized"
-                    # self.logger.info(f"Upsized critical cell {cell_name} (slack: {slack:.3f})")
-            else:
+                    self.logger.info(f"Upsized critical cell {cell_name} (slack: {slack:.3f})")
+            elif slack > slack_decrease_threshold:
                 # Good timing - try to downsize to save power
-                success = False
                 success = self.decrease_cell_size(cell_name)
                 if success:
                     result[cell_name] = "downsized"
-                    # self.logger.info(f"Downsized non-critical cell {cell_name} (slack: {slack:.3f})")
+                    self.logger.info(f"Downsized non-critical cell {cell_name} (slack: {slack:.3f})")
         
         # Optionally commit timing updates to GPU
         if auto_commit and result:
             self.commit_timing_updates()
         
+        self.logger.info(f"Adaptive sizing completed: {len(result)} cells changed")
         return result
-    
-    def _get_current_cell_type(self, cell_name: str) -> str:
-        """Helper method to get current cell type name."""
-        return self.get_cell_type(cell_name)
-    
-    def _get_old_cell_type(self, cell_name: str) -> str:
-        """Helper method to get the old cell type (would need tracking)."""
-        # This would need to track previous cell types
-
-        return ""  # Placeholder
     
 
 def integrate_gate_sizing_with_gp(args, logger, data, rawdb, gpdb, gputimer=None):
@@ -311,21 +229,35 @@ def integrate_gate_sizing_with_gp(args, logger, data, rawdb, gpdb, gputimer=None
     
     gate_sizer = GateSizer(rawdb, gpdb, gputimer)
     
-    # Example usage: size all cells to meet a power budget
+    # Example usage: size cells to meet a power budget
     if hasattr(args, 'power_budget') and args.power_budget > 0:
         # Get all movable cells
         movable_cells = []  # This would need to be populated from data
         
-        result = gate_sizer.size_cells_by_power_budget(movable_cells, args.power_budget)
-        logger.info(f"Gate sizing completed. Changed {len(result)} cells.")
+        # For each cell, try to change its type based on power target
+        changes_made = 0
+        for cell_name in movable_cells:
+            if gate_sizer.change_cell_type_by_power(cell_name, args.power_budget / len(movable_cells)):
+                changes_made += 1
+        
+        if changes_made > 0:
+            gate_sizer.commit_timing_updates()
+        logger.info(f"Gate sizing completed. Changed {changes_made} cells.")
     
     # Example usage: optimize timing critical paths
     if gputimer is not None and hasattr(args, 'optimize_critical_timing') and args.optimize_critical_timing:
         # Get critical cells from timing analysis
         critical_cells = []  # This would need to be extracted from timing analysis
         
-        result = gate_sizer.optimize_timing_critical_path(critical_cells)
-        logger.info(f"Critical path optimization completed. Changed {len(result)} cells.")
+        # For each critical cell, try to increase its size
+        changes_made = 0
+        for cell_name in critical_cells:
+            if gate_sizer.increase_cell_size(cell_name):
+                changes_made += 1
+        
+        if changes_made > 0:
+            gate_sizer.commit_timing_updates()
+        logger.info(f"Critical path optimization completed. Changed {changes_made} cells.")
 
 
 # Example usage in GP flow integration

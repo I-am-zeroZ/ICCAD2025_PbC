@@ -18,6 +18,8 @@
 #include "common/lib/Liberty.h"
 #include "common/utils/utils.h"
 #include <limits>
+#include <algorithm>
+#include <string>
 
 using namespace db;
 
@@ -125,30 +127,70 @@ void Database::load() {
         def_read = true;
     }
 
-    /*
+    
     for (auto &single_cell : name_cells) {
-        std::cout << "cell name: " << single_cell.first << std::endl;
-        std::cout << "cell type: " << single_cell.second->ctype()->name << std::endl;
         // get first string before _
         auto cell_base_type = get_cell_base_type(single_cell.second->ctype()->name);
         string cell_base_name = std::get<0>(cell_base_type) + std::get<1>(cell_base_type);
-        std::cout << "cell base name: " << cell_base_name << std::endl;
         auto &cell_sizes = cell_libs_[gt::MIN]->lib_cells_base_type2sizes_[cell_base_name];
-        std::cout << "Cell # sizes: " << cell_sizes.size() << "\n";
-        for (auto &size : cell_sizes) {
-            string query_cell_name =  std::get<0>(cell_base_type) + size + std::get<1>(cell_base_type);
-            auto &power_list = cell_libs_[gt::MIN]->lib_cells_[query_cell_name]->leakage_powers_;
-            float max_power = 0;
-            for (auto &power : power_list) {
-                max_power = std::max(max_power, power);
+        // Sort cell sizes from small to large based on numeric multiplier
+        std::sort(cell_sizes.begin(), cell_sizes.end(), [&](const string& a, const string& b) {
+            // Extract size multiplier from cell names (e.g., "x2", "x4", "x10")
+            auto get_size_multiplier = [](const string& cell_name) -> int {
+                size_t pos_x = cell_name.find('x');
+                if (pos_x == string::npos) {
+                    // Debug: log cell names that don't have 'x'
+                    logger.debug("Cell name without 'x': %s", cell_name.c_str());
+                    return 0;
+                }
+                
+                size_t pos_under = cell_name.find('_', pos_x + 1);
+                if (pos_under == string::npos) {
+                    // Debug: log cell names that don't have '_' after 'x'
+                    logger.debug("Cell name without '_' after 'x': %s", cell_name.c_str());
+                    return 0;
+                }
+                
+                string size_part = cell_name.substr(pos_x + 1, pos_under - pos_x - 1);
+                
+                // Handle "f" suffix (fast variant) - treat as decimal
+                if (size_part.back() == 'f') {
+                    size_part.pop_back();
+                }
+                
+                // Safe string to int conversion with error handling
+                try {
+                    if (size_part.empty()) {
+                        logger.debug("Empty size part for cell: %s", cell_name.c_str());
+                        return 0;
+                    }
+                    
+                    // Check if the string contains only digits
+                    if (size_part.find_first_not_of("0123456789") != string::npos) {
+                        logger.debug("Non-numeric size part '%s' for cell: %s", size_part.c_str(), cell_name.c_str());
+                        return 0; // Return 0 for non-numeric strings
+                    }
+                    
+                    int result = std::stoi(size_part);
+                    return result;
+                } catch (const std::exception& e) {
+                    logger.debug("Exception converting size part '%s' for cell: %s - %s", size_part.c_str(), cell_name.c_str(), e.what());
+                    return 0; // Return 0 for any conversion errors
+                }
+            };
+            
+            int size_a = get_size_multiplier(a);
+            int size_b = get_size_multiplier(b);
+            
+            // If both have the same numeric size, sort alphabetically to maintain consistent ordering
+            if (size_a == size_b) {
+                return a < b;
             }
-            for (int i = size.length(); i < 5; i++) { std::cout << " "; }
-            std::cout << size << " mx power: " << std::fixed << std::setprecision(1) << max_power << "\n";
-        }
-        std::cout << std::endl;
-        std::cout << "--------------------------------" << std::endl;
+            
+            return size_a < size_b;
+        });
     }
-    */
+    
 
     if (setting.Size != "") {
         readSize(setting.Size);
@@ -1442,9 +1484,6 @@ bool Database::changeCellType(const string& cellName, const string& newCellTypeN
         _update_cell_type_changes(cellName, oldCellTypeName, newCellTypeName);
     }
     
-    logger.info("Cell %s changed from %s to %s", cellName.c_str(), 
-                oldCellTypeName.c_str(), newCellTypeName.c_str());
-    
     return true;
 }
 
@@ -1485,13 +1524,7 @@ vector<string> Database::getAvailableCellSizes(const string& cellName) {
     auto cell_base_type = get_cell_base_type(cell->ctype()->name);
     string cell_base_name = std::get<0>(cell_base_type) + std::get<1>(cell_base_type);
     
-    auto& cell_sizes = cell_libs_[gt::MIN]->lib_cells_base_type2sizes_[cell_base_name];
-    for (const auto& size : cell_sizes) {
-        string query_cell_name = std::get<0>(cell_base_type) + size + std::get<1>(cell_base_type);
-        sizes.push_back(query_cell_name);
-    }
-    
-    return sizes;
+    return cell_libs_[gt::MIN]->lib_cells_base_type2sizes_[cell_base_name];
 }
 
 float Database::getCellPower(const string& cellTypeName) {
@@ -1551,14 +1584,13 @@ string Database::getBestCellSizeByPower(const string& cellName, float targetPowe
     float best_power_diff = std::numeric_limits<float>::max();
     
     for (const auto& size : cell_sizes) {
-        string query_cell_name = std::get<0>(cell_base_type) + size + std::get<1>(cell_base_type);
-        float cell_power = getCellPower(query_cell_name);
+        float cell_power = getCellPower(size);
         
         if (cell_power >= 0.0f) {
             float power_diff = std::abs(cell_power - targetPower);
             if (power_diff < best_power_diff) {
                 best_power_diff = power_diff;
-                best_cell_type = query_cell_name;
+                best_cell_type = size;
             }
         }
     }
@@ -1588,11 +1620,7 @@ string Database::increaseCellSize(const string& cellName) {
     
     // Get current cell power
     string currentCellType = cell->ctype()->name;
-    float currentPower = getCellPower(currentCellType);
-    if (currentPower < 0) {
-        logger.error("Could not get power for current cell type: %s", currentCellType.c_str());
-        return "";
-    }
+    
     
     // Get available sizes
     vector<string> availableSizes = getAvailableCellSizes(cellName);
@@ -1601,17 +1629,17 @@ string Database::increaseCellSize(const string& cellName) {
         return "";
     }
     
-    // Find the next higher power cell (smallest power that is larger than current)
     string nextSizeUp = "";
-    float nextPowerUp = std::numeric_limits<float>::max();
-    
-    for (const string& size : availableSizes) {
-        float sizePower = getCellPower(size);
-        if (sizePower > currentPower && sizePower < nextPowerUp) {
-            nextPowerUp = sizePower;
-            nextSizeUp = size;
+    // Find the next higher power cell (the next cell in the sorted list)
+    for (int i = 0; i < availableSizes.size(); i++) {
+        if (availableSizes[i] == currentCellType) {
+            if (i < availableSizes.size() - 1) {
+                nextSizeUp = availableSizes[i + 1];
+                break;
+            }
         }
     }
+   
     
     if (nextSizeUp.empty()) {
         logger.info("Cell %s is already at maximum size: %s", cellName.c_str(), currentCellType.c_str());
@@ -1622,8 +1650,8 @@ string Database::increaseCellSize(const string& cellName) {
     bool status = changeCellType(cellName, nextSizeUp);
     if (status) {
         logger.verbose("Increased cell %s size from %s (%.4e) to %s (%.4e)", 
-                    cellName.c_str(), currentCellType.c_str(), currentPower,
-                    nextSizeUp.c_str(), nextPowerUp);
+                    cellName.c_str(), currentCellType.c_str(), getCellPower(currentCellType),
+                    nextSizeUp.c_str(), getCellPower(nextSizeUp));
     }
     if (!status)
         return "";
@@ -1644,11 +1672,7 @@ string Database::decreaseCellSize(const string& cellName) {
     
     // Get current cell power
     string currentCellType = cell->ctype()->name;
-    float currentPower = getCellPower(currentCellType);
-    if (currentPower < 0) {
-        logger.error("Could not get power for current cell type: %s", currentCellType.c_str());
-        return "";
-    }
+    
     
     // Get available sizes
     vector<string> availableSizes = getAvailableCellSizes(cellName);
@@ -1659,13 +1683,12 @@ string Database::decreaseCellSize(const string& cellName) {
     
     // Find the next lower power cell (largest power that is smaller than current)
     string nextSizeDown = "";
-    float nextPowerDown = 0.0f;
-    
-    for (const string& size : availableSizes) {
-        float sizePower = getCellPower(size);
-        if (sizePower > 0 && sizePower < currentPower && sizePower > nextPowerDown) {
-            nextPowerDown = sizePower;
-            nextSizeDown = size;
+    for (int i = 0; i < availableSizes.size(); i++) {
+        if (availableSizes[i] == currentCellType) {
+            if (i > 0) {
+                nextSizeDown = availableSizes[i - 1];
+                break;
+            }
         }
     }
     
@@ -1678,8 +1701,8 @@ string Database::decreaseCellSize(const string& cellName) {
     bool status = changeCellType(cellName, nextSizeDown);
     if (status) {
         logger.info("Decreased cell %s size from %s (%.4e) to %s (%.4e)", 
-                    cellName.c_str(), currentCellType.c_str(), currentPower,
-                    nextSizeDown.c_str(), nextPowerDown);
+                    cellName.c_str(), currentCellType.c_str(), getCellPower(currentCellType),
+                    nextSizeDown.c_str(), getCellPower(nextSizeDown));
     }
 
     if (!status) {

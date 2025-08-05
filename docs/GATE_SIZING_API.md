@@ -39,22 +39,6 @@ gate_sizer = GateSizer(rawdb, gpdb, gputimer=None)
 
 #### Methods
 
-##### `change_cell_type(cell_name: str, new_cell_type: str) -> bool`
-
-Changes a cell to a specific cell type.
-
-**Parameters:**
-- `cell_name`: Name of the cell to change
-- `new_cell_type`: Target cell type name
-
-**Returns:**
-- `True` if successful, `False` otherwise
-
-**Example:**
-```python
-success = gate_sizer.change_cell_type("u_cpu/nand_gate_1", "NAND2X4")
-```
-
 ##### `change_cell_type_by_power(cell_name: str, target_power: float) -> bool`
 
 Changes a cell to the best matching size based on target power consumption.
@@ -154,32 +138,15 @@ Commits all pending timing updates from CPU to GPU.
 
 **Note:** This method must be called after making cell type changes to ensure timing analysis is correct.
 
-##### `size_cells_by_power_budget(cell_names: List[str], power_budget: float, auto_commit: bool = False) -> Dict[str, str]`
-
-Sizes multiple cells to fit within a power budget.
-Note: Call `commit_timing_updates()` after this method to sync to GPU.
-
-**Parameters:**
-- `cell_names`: List of cell names to size
-- `power_budget`: Total power budget
-- `auto_commit`: If True, automatically commit timing updates to GPU
-
-**Returns:**
-- Dictionary mapping cell names to their new cell types
-
-**Example:**
-```python
-result = gate_sizer.size_cells_by_power_budget(["cell1", "cell2", "cell3"], 0.01, auto_commit=True)
-```
-
-##### `adaptive_sizing_by_slack(cell_slack_pairs: List[Tuple[str, float]], slack_threshold: float = 0.0, auto_commit: bool = False) -> Dict[str, str]`
+##### `adaptive_sizing_by_slack(cell_slack_pairs: List[Tuple[str, float]], slack_increase_threshold: float = 0.0, slack_decrease_threshold: float = 1e3, auto_commit: bool = False) -> Dict[str, str]`
 
 Adaptively sizes cells based on their timing slack.
 Note: Call `commit_timing_updates()` after this method to sync to GPU.
 
 **Parameters:**
 - `cell_slack_pairs`: List of (cell_name, slack) tuples
-- `slack_threshold`: Slack threshold - positive means timing is good, negative means violation
+- `slack_increase_threshold`: Slack threshold for upsizing - cells with slack below this will be upsized
+- `slack_decrease_threshold`: Slack threshold for downsizing - cells with slack above this will be downsized
 - `auto_commit`: If True, automatically commit timing updates to GPU
 
 **Returns:**
@@ -188,7 +155,7 @@ Note: Call `commit_timing_updates()` after this method to sync to GPU.
 **Example:**
 ```python
 cell_slacks = [("cell1", -0.1), ("cell2", 0.2), ("cell3", -0.05)]
-result = gate_sizer.adaptive_sizing_by_slack(cell_slacks, slack_threshold=0.0)
+result = gate_sizer.adaptive_sizing_by_slack(cell_slacks, slack_increase_threshold=0.0, slack_decrease_threshold=0.5)
 ```
 
 ##### `write_cell_type_changes(filename: str)`
@@ -197,13 +164,6 @@ Writes cell type changes to a file.
 
 **Parameters:**
 - `filename`: Output file name
-
-##### `revert_cell_type_changes(reset_changes: bool)`
-
-Reverts cell type changes.
-
-**Parameters:**
-- `reset_changes`: Whether to reset the changes tracking
 
 ### C++ Integration
 
@@ -293,9 +253,10 @@ gate_sizer.commit_timing_updates()
 gputimer.update_timing(node_pos)
 wns_before, tns_before = gputimer.report_timing_slack()[2:4]
 
-# Size cells to meet power budget
-cell_names = ["cell1", "cell2", "cell3"]
-result = gate_sizer.size_cells_by_power_budget(cell_names, power_budget=0.01, auto_commit=True)
+# Change cell type based on power target
+success = gate_sizer.change_cell_type_by_power("u_cpu/buffer_1", 0.001)
+if success:
+    gate_sizer.commit_timing_updates()
 
 # Check improvement
 wns_after, tns_after = gputimer.report_timing_slack()[2:4]
@@ -314,7 +275,7 @@ cell_slack_pairs = [
 ]
 
 # Perform adaptive sizing
-result = gate_sizer.adaptive_sizing_by_slack(cell_slack_pairs, slack_threshold=0.0, auto_commit=True)
+result = gate_sizer.adaptive_sizing_by_slack(cell_slack_pairs, slack_increase_threshold=0.0, slack_decrease_threshold=0.5, auto_commit=True)
 
 # Check results
 for cell_name, action in result.items():
