@@ -1,6 +1,8 @@
 from utils import *
 from src import *
 from functools import partial
+import random
+# from src.gate_sizing import GateSizer
 
 def get_trunc_node_pos_fn(mov_node_size, data):
     node_pos_lb = mov_node_size / 2 + data.die_ll + 1e-4 
@@ -10,7 +12,7 @@ def get_trunc_node_pos_fn(mov_node_size, data):
         return x
     return trunc_node_pos_fn
 
-def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args, logger, params, gputimer=None):
+def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args, logger, params, gputimer=None, gate_sizer=None):
     init_density_map = data.init_density_map
     if not args.global_placement:
         logger.info("Global placement is switched off. Please make sure the input "
@@ -147,8 +149,8 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
 
         # Perform timing-opt.
         if args.timing_opt and iteration > args.timing_start_iter and iteration % 1 == 0:
-            ps.enable_timing = True
             node_pos = torch.cat([mov_node_pos[mov_lhs:mov_rhs].clone(), data.node_pos[mov_rhs:]], dim=0)
+            ps.enable_timing = True
             
             if args.calibration and ps.recorder.overflow[-1] < timing_cali_thrs_overflow:
                 gputimer.update_timing_calibrated(node_pos, record=True)
@@ -161,6 +163,22 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
             
             timing_metrics = gputimer.report_timing_slack()
             wns_early, tns_early, wns_late, tns_late = timing_metrics
+
+            # gate sizing, experimental feature for testing
+            if gate_sizer is not None and iteration % 100 == 0:
+                # Get timing slack
+                print(f"Before commit, WNS: {timing_metrics[2]}")
+                threashold = timing_metrics[2] * 0.8
+                # cell_slack_pairs = [(data.node_id2node_name[i], slack_pairs[2]) for i in range(mov_lhs, mov_rhs)]
+                # gate_sizer.adaptive_sizing_by_slack(cell_slack_pairs, threashold, auto_commit=True)
+                # random select 10 cells to optimize
+                random_cells = random.sample(range(mov_lhs, mov_rhs), 10)
+                for cell_id in random_cells:
+                    cell_name = data.node_id2node_name[cell_id]
+                    gate_sizer.increase_cell_size(cell_name)
+                gputimer.update_timing(node_pos)
+                print(f"After commit, WNS: {gputimer.report_timing_slack()[2]}")
+
             ps.push_timing_sol(timing_metrics, hpwl, overflow, mov_node_pos)
             
             if iteration % args.timing_freq == 0:
@@ -446,6 +464,12 @@ def run_placement_main_nesterov(args, logger):
 
     ps = ParamScheduler(data, args, logger)
 
+    gate_sizer = None
+    if args.gate_sizing:
+        if args.timing_opt is False:
+            args.timing_opt = True
+            logger.info("Timing optimization is enabled for gate sizing")
+
     gputimer = None
     if args.timing_opt:        
         gputimer = GPUTimer(data, rawdb, gpdb, params, args)
@@ -455,17 +479,21 @@ def run_placement_main_nesterov(args, logger):
             wns_early, tns_early, wns_late, tns_late = gputimer.report_timing_slack()
             logger.info("early WNS/TNS: %.4f/%.4f (ns) | late WNS/TNS: %.4f/%.4f (ns)" % (wns_early, tns_early, wns_late, tns_late))
             return wns_early, tns_early, wns_late, tns_late
+        if args.gate_sizing:
+            data.gate_sizer = GateSizer(rawdb, gpdb, gputimer)
+            gate_sizer = data.gate_sizer
+            
             
     # global placement
     node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter = global_placement_main(
-        gpdb, rawdb, ps, data, args, logger, params, gputimer
+        gpdb, rawdb, ps, data, args, logger, params, gputimer, gate_sizer
     )
     if args.timing_opt:
         wns_early_gp, tns_early_gp, wns_late_gp, tns_late_gp = timing_eval_func(node_pos)
 
     # detail placement
     node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
-        node_pos, gpdb, rawdb, ps, data, args, logger
+        node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
     )
     if args.timing_opt:
         wns_early_dp, tns_early_dp, wns_late_dp, tns_late_dp = timing_eval_func(node_pos)
@@ -494,4 +522,6 @@ def run_placement_main_nesterov(args, logger):
     if args.timing_opt:
         place_metrics += (wns_early_dp, tns_early_dp, wns_late_dp, tns_late_dp)
 
+    if args.gate_sizing:
+        gate_sizer.write_cell_type_changes(os.path.join(args.result_dir, args.exp_id, args.output_dir, f"{args.design_name}.changelist"))
     return place_metrics, route_metrics

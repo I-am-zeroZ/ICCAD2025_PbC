@@ -3,6 +3,7 @@
 
 #include "common/common.h"
 #include "common/db/Database.h"
+#include "common/db/Cell.h"
 #include "io_parser/gp/GPDatabase.h"
 #include "gputimer/db/GTDatabase.h"
 #include "GPUTimer.h"

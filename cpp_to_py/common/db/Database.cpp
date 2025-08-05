@@ -16,6 +16,8 @@
 #include "SiteMap.h"
 #include "Via.h"
 #include "common/lib/Liberty.h"
+#include "common/utils/utils.h"
+#include <limits>
 
 using namespace db;
 
@@ -123,6 +125,7 @@ void Database::load() {
         def_read = true;
     }
 
+    /*
     for (auto &single_cell : name_cells) {
         std::cout << "cell name: " << single_cell.first << std::endl;
         std::cout << "cell type: " << single_cell.second->ctype()->name << std::endl;
@@ -145,6 +148,7 @@ void Database::load() {
         std::cout << std::endl;
         std::cout << "--------------------------------" << std::endl;
     }
+    */
 
     if (setting.Size != "") {
         readSize(setting.Size);
@@ -250,7 +254,7 @@ void Database::clearDesign() {
     }
 }
 
-void Database::save(const std::string_view given_prefix, const std::string_view format) {
+void Database::save(const std::string_view given_prefix, const std::string_view format, bool inplace_changes) {
     std::string filename;
     std::string_view format_write(setting.Format);
     if (format != "") {
@@ -285,7 +289,7 @@ void Database::save(const std::string_view given_prefix, const std::string_view 
             writeBSPl(filename);
         }
     } else if (format_write == "lefdef" && filename != "") {
-        writeICCAD2017(setting.DefFile, filename);
+        writeICCAD2017(setting.DefFile, filename, inplace_changes);
     } else {
         std::cout << "[Error] Cannot save placement! filename: " << filename << " format: " << setting.Format
                   << std::endl;
@@ -1390,4 +1394,296 @@ void Database::checkDRCError() {
         logger.info("#M%u overlaps = %d", i + 1, nOverlapErrors[i]);
         logger.info("#M%u spacings = %d", i + 1, nSpacingErrors[i]);
     }
+}
+
+/***** Gate Sizing API *****/
+void Database::_update_cell_type_changes(const string& cellName, const string& oldCellTypeName, const string& newCellTypeName) {
+    if (cell_type_changes.count(cellName) == 0) {
+        cell_type_changes[cellName] = {oldCellTypeName, newCellTypeName};
+    }else {
+        cell_type_changes[cellName].second = newCellTypeName;
+    }   
+}
+
+void Database::revertCellTypeChanges(bool reset_changes) {
+    for (const auto& [cellName, cellTypeChange] : cell_type_changes) {
+        changeCellType(cellName, cellTypeChange.first, false);
+        if (reset_changes) {
+            cell_type_changes.erase(cellName);
+        }
+    }
+}
+
+void Database::writeCellTypeChanges(const string& filename) {
+    std::ofstream file(filename);
+    for (const auto& [cellName, cellTypeChange] : cell_type_changes) {
+        file << "size_cell " << cellName << " " << cellTypeChange.second << '\n';
+    }
+    file.close();
+}
+
+bool Database::changeCellType(const string& cellName, const string& newCellTypeName, bool updateMapping) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return false;
+    }
+    
+    CellType* newCellType = getCellType(newCellTypeName);
+    if (!newCellType) {
+        logger.error("Cell type not found: %s", newCellTypeName.c_str());
+        return false;
+    }
+    
+    // Use the cell's changeCellType method which handles pin compatibility and cleanup
+    string oldCellTypeName = cell->ctype()->name;
+    cell->changeCellType(newCellType);
+    if (updateMapping) {
+        _update_cell_type_changes(cellName, oldCellTypeName, newCellTypeName);
+    }
+    
+    logger.info("Cell %s changed from %s to %s", cellName.c_str(), 
+                oldCellTypeName.c_str(), newCellTypeName.c_str());
+    
+    return true;
+}
+
+bool Database::changeCellTypeByPower(const string& cellName, float targetPower) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return false;
+    }
+    
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded, cannot perform power-based sizing");
+        return false;
+    }
+    
+    string bestCellType = getBestCellSizeByPower(cellName, targetPower);
+    if (bestCellType.empty()) {
+        return false;
+    }
+    
+    return changeCellType(cellName, bestCellType);
+}
+
+vector<string> Database::getAvailableCellSizes(const string& cellName) {
+    vector<string> sizes;
+    
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return sizes;
+    }
+    
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded");
+        return sizes;
+    }
+    
+    auto cell_base_type = get_cell_base_type(cell->ctype()->name);
+    string cell_base_name = std::get<0>(cell_base_type) + std::get<1>(cell_base_type);
+    
+    auto& cell_sizes = cell_libs_[gt::MIN]->lib_cells_base_type2sizes_[cell_base_name];
+    for (const auto& size : cell_sizes) {
+        string query_cell_name = std::get<0>(cell_base_type) + size + std::get<1>(cell_base_type);
+        sizes.push_back(query_cell_name);
+    }
+    
+    return sizes;
+}
+
+float Database::getCellPower(const string& cellTypeName) {
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded");
+        return -1.0f;
+    }
+    
+    auto it = cell_libs_[gt::MIN]->lib_cells_.find(cellTypeName);
+    if (it == cell_libs_[gt::MIN]->lib_cells_.end()) {
+        logger.error("Cell type not found in liberty library: %s", cellTypeName.c_str());
+        return -1.0f;
+    }
+    
+    auto& power_list = it->second->leakage_powers_;
+    float max_power = 0.0f;
+    for (auto& power : power_list) {
+        max_power = std::max(max_power, power);
+    }
+    
+    return max_power;
+}
+
+string Database::getCellTypeName(const string& cellName) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return "";
+    }
+    
+    if (!cell->ctype()) {
+        logger.error("Cell %s has no cell type", cellName.c_str());
+        return "";
+    }
+    
+    return cell->ctype()->name;
+}
+
+string Database::getBestCellSizeByPower(const string& cellName, float targetPower) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return "";
+    }
+    
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded");
+        return "";
+    }
+    
+    auto cell_base_type = get_cell_base_type(cell->ctype()->name);
+    string cell_base_name = std::get<0>(cell_base_type) + std::get<1>(cell_base_type);
+    
+    auto& cell_sizes = cell_libs_[gt::MIN]->lib_cells_base_type2sizes_[cell_base_name];
+    
+    string best_cell_type = "";
+    float best_power_diff = std::numeric_limits<float>::max();
+    
+    for (const auto& size : cell_sizes) {
+        string query_cell_name = std::get<0>(cell_base_type) + size + std::get<1>(cell_base_type);
+        float cell_power = getCellPower(query_cell_name);
+        
+        if (cell_power >= 0.0f) {
+            float power_diff = std::abs(cell_power - targetPower);
+            if (power_diff < best_power_diff) {
+                best_power_diff = power_diff;
+                best_cell_type = query_cell_name;
+            }
+        }
+    }
+    
+    if (best_cell_type.empty()) {
+        logger.error("No suitable cell size found for target power %.4f", targetPower);
+        return "";
+    }
+    
+    logger.info("Best cell size for target power %.4f: %s (actual power: %.4f)", 
+                targetPower, best_cell_type.c_str(), getCellPower(best_cell_type));
+    
+    return best_cell_type;
+}
+
+string Database::increaseCellSize(const string& cellName) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return "";
+    }
+    
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded");
+        return "";
+    }
+    
+    // Get current cell power
+    string currentCellType = cell->ctype()->name;
+    float currentPower = getCellPower(currentCellType);
+    if (currentPower < 0) {
+        logger.error("Could not get power for current cell type: %s", currentCellType.c_str());
+        return "";
+    }
+    
+    // Get available sizes
+    vector<string> availableSizes = getAvailableCellSizes(cellName);
+    if (availableSizes.empty()) {
+        logger.error("No available sizes for cell: %s", cellName.c_str());
+        return "";
+    }
+    
+    // Find the next higher power cell (smallest power that is larger than current)
+    string nextSizeUp = "";
+    float nextPowerUp = std::numeric_limits<float>::max();
+    
+    for (const string& size : availableSizes) {
+        float sizePower = getCellPower(size);
+        if (sizePower > currentPower && sizePower < nextPowerUp) {
+            nextPowerUp = sizePower;
+            nextSizeUp = size;
+        }
+    }
+    
+    if (nextSizeUp.empty()) {
+        logger.info("Cell %s is already at maximum size: %s", cellName.c_str(), currentCellType.c_str());
+        return currentCellType;
+    }
+    
+    // Change to the next larger size
+    bool status = changeCellType(cellName, nextSizeUp);
+    if (status) {
+        logger.verbose("Increased cell %s size from %s (%.4e) to %s (%.4e)", 
+                    cellName.c_str(), currentCellType.c_str(), currentPower,
+                    nextSizeUp.c_str(), nextPowerUp);
+    }
+    if (!status)
+        return "";
+    return nextSizeUp;
+}
+
+string Database::decreaseCellSize(const string& cellName) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return "";
+    }
+    
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded");
+        return "";
+    }
+    
+    // Get current cell power
+    string currentCellType = cell->ctype()->name;
+    float currentPower = getCellPower(currentCellType);
+    if (currentPower < 0) {
+        logger.error("Could not get power for current cell type: %s", currentCellType.c_str());
+        return "";
+    }
+    
+    // Get available sizes
+    vector<string> availableSizes = getAvailableCellSizes(cellName);
+    if (availableSizes.empty()) {
+        logger.error("No available sizes for cell: %s", cellName.c_str());
+        return "";
+    }
+    
+    // Find the next lower power cell (largest power that is smaller than current)
+    string nextSizeDown = "";
+    float nextPowerDown = 0.0f;
+    
+    for (const string& size : availableSizes) {
+        float sizePower = getCellPower(size);
+        if (sizePower > 0 && sizePower < currentPower && sizePower > nextPowerDown) {
+            nextPowerDown = sizePower;
+            nextSizeDown = size;
+        }
+    }
+    
+    if (nextSizeDown.empty()) {
+        logger.info("Cell %s is already at minimum size", cellName.c_str());
+        return "";
+    }
+    
+    // Change to the next smaller size
+    bool status = changeCellType(cellName, nextSizeDown);
+    if (status) {
+        logger.info("Decreased cell %s size from %s (%.4e) to %s (%.4e)", 
+                    cellName.c_str(), currentCellType.c_str(), currentPower,
+                    nextSizeDown.c_str(), nextPowerDown);
+    }
+
+    if (!status) {
+        return "";
+    }
+    return nextSizeDown;
 }

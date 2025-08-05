@@ -147,7 +147,18 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<>())
         .def("load", &db::Database::load)
         .def("setup", &db::Database::setup)
-        .def("reset", &db::Database::reset);
+        .def("reset", &db::Database::reset)
+        // Gate sizing API
+        .def("change_cell_type", &db::Database::changeCellType)
+        .def("change_cell_type_by_power", &db::Database::changeCellTypeByPower)
+        .def("get_available_cell_sizes", &db::Database::getAvailableCellSizes)
+        .def("get_cell_power", &db::Database::getCellPower)
+        .def("get_best_cell_size_by_power", &db::Database::getBestCellSizeByPower)
+        .def("get_cell_type_name", &db::Database::getCellTypeName)
+        .def("increase_cell_size", &db::Database::increaseCellSize)
+        .def("decrease_cell_size", &db::Database::decreaseCellSize)
+        .def("write_cell_type_changes", &db::Database::writeCellTypeChanges)
+        .def("revert_cell_type_changes", &db::Database::revertCellTypeChanges);
     bindGPDatabase(m);
     m.def("load_params", &loadParams, "Parse input args to DB and return graph information");
     m.def("create_database", []() { return std::make_shared<db::Database>(); });

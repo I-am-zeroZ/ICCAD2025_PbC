@@ -622,19 +622,19 @@ def commit_node_pos_to_gpdb(node_pos, gpdb, data: PlaceData):
     exact_node_lpos = torch.round(exact_node_pos - torch.round(data.node_size * data.die_scale) / 2).cpu()
     gpdb.apply_node_lpos(exact_node_lpos)
 
-def write_placement(node_pos, gpdb, id, data: PlaceData, args, logger):
+def write_placement(node_pos, gpdb, id, data: PlaceData, args, logger, inplace_changes=False):
     res_root = os.path.join(args.result_dir, args.exp_id)
     prefix = os.path.join(res_root, args.output_dir, "%s_%s_%s" %(args.output_prefix, args.design_name, id))
     if not os.path.exists(os.path.dirname(prefix)):
         os.makedirs(os.path.dirname(prefix))
     start_write_time = time.time()
-    if args.write_global_placement and (data.dataset_format == "bookshelf" or args.write_placement_format == "bookshelf"):
-        logger.info("Use python to generate .pl file")
-        data.write_pl(node_pos, prefix)
-    else:
-        commit_node_pos_to_gpdb(node_pos, gpdb, data)
-        user_format = args.write_placement_format
-        gpdb.write_placement(prefix, user_format)
+    # if args.write_global_placement and (data.dataset_format == "bookshelf" or args.write_placement_format == "bookshelf"):
+    #     logger.info("Use python to generate .pl file")
+    #     data.write_pl(node_pos, prefix)
+    # else:
+    commit_node_pos_to_gpdb(node_pos, gpdb, data)
+    user_format = args.write_placement_format
+    gpdb.write_placement(prefix, user_format, inplace_changes)
     logger.info("Write placement in %s. Time: %.4f" % (prefix, time.time() - start_write_time))
     return prefix
 
@@ -792,7 +792,7 @@ def default_detail_placement(node_pos, gpdb, rawdb, ps, data: PlaceData, args, l
     return node_pos, dp_hpwl, lg_time, dp_time
 
 
-def detail_placement_main(node_pos, gpdb, rawdb, ps, data: PlaceData, args, logger):
+def detail_placement_main(node_pos, gpdb, rawdb, ps, data: PlaceData, args, logger, gate_sizer=None):
     dp_hpwl, top5overflow, lg_time, dp_time = -1, -1, -1, -1
     gp_out_file, dp_out_file = None, None
     preprocess_db_cache.reset()
@@ -827,7 +827,7 @@ def detail_placement_main(node_pos, gpdb, rawdb, ps, data: PlaceData, args, logg
             )
             # write solution and evaluate solution by external engine
             if args.write_placement and args.load_from_raw:
-                dp_prefix = write_placement(node_pos, gpdb, "dp", data, args, logger)
+                dp_prefix = write_placement(node_pos, gpdb, "dp", data, args, logger, inplace_changes=args.gate_sizing_inplace_changes)
                 dp_out_file = dp_prefix + post_fix
                 if args.eval_by_external:
                     logger.info("Eval solution by external DetailedPlacer.")

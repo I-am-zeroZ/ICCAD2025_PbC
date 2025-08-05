@@ -86,6 +86,17 @@ public:
     void _read_sdc(sdc::CreateClock&);
     void _read_sdc(sdc::SetUnits&);
     bool is_redundant_timing(const TimingArc* timing_arc, Split el);
+    
+    // Gate sizing support
+    void updateCellTimingData(const std::string& cellName, const std::string& oldCellType, const std::string& newCellType);
+    void updateLUTData();
+    
+    // Structure to store timing arc updates for LUT data modification
+    struct TimingArcUpdate {
+        int old_timing_arc_idx;
+        TimingArc* new_timing_arc;
+    };
+    std::vector<TimingArcUpdate> lut_updates_pending;
 
     // Units
     float res_unit;
@@ -99,6 +110,9 @@ public:
     std::optional<float> spef_res_unit;
     std::optional<float> spef_cap_unit;
     std::optional<float> spef_time_unit;
+    
+private:
+    std::vector<TimingArcUpdate> updated_timing_arcs;
 
 public:
     vector<string> pin_names;

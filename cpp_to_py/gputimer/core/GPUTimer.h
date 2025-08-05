@@ -39,6 +39,10 @@ public:
     void update_timing();
     void update_endpoints();
     
+    // Gate sizing support
+    void updateTimingLUTsForCellChange(const std::string& cellName, const std::string& oldCellType, const std::string& newCellType);
+    void commitUpdateCellTimingData();
+    
     float report_wns(int el);
     float report_tns_elw(int el);
     tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor> report_wns_and_tns();

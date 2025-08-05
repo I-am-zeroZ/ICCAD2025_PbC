@@ -1,9 +1,18 @@
 import torch
+import os
+import numpy as np
 from cpp_to_py import gputimer, wirelength_timing_cuda
 from src.param_scheduler import MetricRecorder
 from utils import *
 
 class GPUTimer():
+    """
+    GPU Timer wrapper for timing analysis and optimization.
+    
+    This class wraps the C++ gputimer functionality and provides
+    Python APIs for timing analysis, including gate sizing support
+    through commit_update_cell_timing_data() and update_timing_luts_for_cell_change().
+    """
     def __init__(self, data, rawdb, gpdb, params, args):
         self.metrics = [
             "wns",
@@ -164,6 +173,25 @@ class GPUTimer():
     def report_slack(self, pin_name):
         pin_idx = self.pin_names.index(pin_name)
         return self.timer.report_pin_slack()[pin_idx]
+    
+    def commit_update_cell_timing_data(self):
+        """
+        Commit all pending cell timing updates to GPU.
+        This method wraps the C++ gputimer commit_update_cell_timing_data functionality.
+        """
+        self.timer.commit_update_cell_timing_data()
+    
+    def update_timing_luts_for_cell_change(self, cell_name, old_cell_type, new_cell_type):
+        """
+        Update timing LUTs when a cell type changes.
+        This method wraps the C++ gputimer update_timing_luts_for_cell_change functionality.
+        
+        Args:
+            cell_name: Name of the cell that changed
+            old_cell_type: Previous cell type name
+            new_cell_type: New cell type name
+        """
+        self.timer.update_timing_luts_for_cell_change(cell_name, old_cell_type, new_cell_type)
 
     def get_node_critocality(self):
         pin_slacks, _ = torch.min((torch.nan_to_num(self.report_pin_slack()) * (1e-9 / self.timer.time_unit())).clamp(max=0), 1)

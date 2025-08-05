@@ -898,6 +898,6 @@ void GPDatabase::applyNodeLPos(torch::Tensor node_lpos) {
     }
 }
 
-void GPDatabase::writePlacement(const std::string& given_prefix, const std::string& format) { database.save(given_prefix, format); }
+void GPDatabase::writePlacement(const std::string& given_prefix, const std::string& format, bool inplace_changes) { database.save(given_prefix, format, inplace_changes); }
 
 }  // namespace gp

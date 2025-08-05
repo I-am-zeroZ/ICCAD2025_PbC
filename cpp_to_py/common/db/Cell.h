@@ -125,6 +125,7 @@ public:
     std::vector<Pin*> pins() { return _pins; }
     CellType* ctype() const { return _type; }
     void ctype(CellType* t);
+    void changeCellType(CellType* newType);
     int lx() const;
     int ly() const;
     int hx() const { return lx() + width(); }
