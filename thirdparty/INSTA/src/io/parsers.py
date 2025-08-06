@@ -20,6 +20,8 @@ from typing import Dict, List, Set, Tuple, Optional, Union, Any
 import polars as pl
 import torch
 import gc
+import numpy as np
+import pandas as pd
 
 # Use absolute imports without src prefix
 from .serialization import save_pickle, load_pickle
@@ -425,6 +427,37 @@ def read_cell_arc_file(
         print(f"Error reading cell arc file: {e}")
         return {}, False, False
 
+# update self.cell_arc_2_variation and self.net_arc_2_variation
+def update_arcs(self, df_cell: pd.DataFrame, df_net: pd.DataFrame, scale: float = 1.0) -> None:
+    # Filter valid senses
+    valid_senses = ['positive_unate', 'negative_unate', 'rising_edge', 'falling_edge']
+    df_cell = df_cell.filter(pl.col('sense').is_in(valid_senses))
+    print(f'[cell arc parsing] sense-filtered df shape: {df_cell.shape}')
+
+    # Process cell arcs based on format (standard vs POCV)
+    df_cell, is_pocv = _filter_arc_dataframe(df_cell, mode='cell', scale=scale)
+    print(f'[cell arc parsing] final filtered df shape: {df_cell.shape}')
+
+    # Extract timing arc data
+    cell_arc_variations = _extract_cell_arc_variations(df_cell, is_pocv, scale)
+    print(f'[cell arc parsing] num valid cell arcs: {len(cell_arc_variations)}')
+    
+    # Process net arcs based on format (standard vs POCV)
+    df_net, is_pocv = _filter_arc_dataframe(df_net, mode='net', scale=scale)
+
+    # Extract timing arc data
+    net_arc_variations = _extract_net_arc_variations(df_net, is_pocv, scale)
+    print(f'[net arc parsing] num valid net arcs: {len(net_arc_variations)}')
+    
+    # Clean up
+    del df_cell
+    
+    gc.collect()
+    
+    # assign to self
+    self.cell_arc_2_variation = cell_arc_variations
+    self.net_arc_2_variation = net_arc_variations
+    
 
 def _extract_net_arc_variations(
     df: pl.DataFrame,

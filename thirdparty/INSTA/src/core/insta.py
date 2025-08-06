@@ -24,10 +24,11 @@ from typing import Dict, List, Set, Tuple, Optional, Union, Any
 import copy
 import time
 import numpy as np
+import pandas as pd
 from ..io.parsers import (
     read_cell_libcell_file, read_no_timing_pin_file, read_valid_pin_file,
     read_cell_arc_file, read_net_arc_file, read_sp_file, read_ep_file,
-    read_pocvm_file
+    read_pocvm_file, update_arcs
 )
 from ..io.serialization import save_pickle, load_pickle, save_torch_tensor, load_torch_tensor
 from ..timing.propagation import clear_timing_cache, propagate_arrival_times, save_arrival_tensors
@@ -144,6 +145,16 @@ class INSTA:
         torch.cuda.set_device(num)
         self.device = torch.device(f'cuda:{num}')
         print(f'INSTA set device to {num}')
+        
+    # called after the design's placement is modified 
+    # this function updates the arc delays in the timing graph   
+    def update_placement(self, df_cell: pd.DataFrame, df_net: pd.DataFrame) -> bool:
+        
+        # update the  arc delays newly computed by GPUTimer
+        update_arcs(self, df_cell, df_net, self.scale)
+        
+        # update timing graph
+        return self._build_graph()
 
     def do_initialization(self, full_diff_sta: bool=False):
         """Perform the complete initialization sequence"""
