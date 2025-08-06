@@ -2,6 +2,8 @@ import torch
 from cpp_to_py import gputimer, wirelength_timing_cuda
 from src.param_scheduler import MetricRecorder
 from utils import *
+import polars as pl
+import numpy as np
 
 class GPUTimer():
     def __init__(self, data, rawdb, gpdb, params, args):
@@ -83,6 +85,178 @@ class GPUTimer():
         
     def get_arc_delay_with_metadata(self):
         return self.timer.get_arc_delay_with_metadata()
+    
+    def get_arc_df(self):
+        """Accelerated version of get_arc_df using vectorized operations"""
+        
+        # Get metadata once
+        arc_metadata = self.get_arc_delay_with_metadata()
+        src_pin_names, sink_pin_names, arc_types, arc_delays, timing_types, timing_senses = arc_metadata
+        
+        # Convert to numpy arrays for vectorized operations
+        arc_types_arr = np.array(arc_types)
+        timing_types_arr = np.array(timing_types)
+        timing_senses_arr = np.array(timing_senses)
+        
+        # Convert arc_delays tensors to numpy arrays efficiently
+        arc_delays_np = np.stack([tensor.cpu().numpy() for tensor in arc_delays])
+        
+        # === CELL ARCS PROCESSING ===
+        # Vectorized filtering for cell arcs
+        cell_mask = arc_types_arr == "cell arc"
+        cell_indices = np.where(cell_mask)[0]
+        
+        if len(cell_indices) > 0:
+            # Extract cell arc data using vectorized indexing
+            cell_arc_delays = arc_delays_np[cell_indices]
+            cell_src_names = [src_pin_names[i] for i in cell_indices]
+            cell_sink_names = [sink_pin_names[i] for i in cell_indices]
+            cell_timing_types = timing_types_arr[cell_indices]
+            cell_timing_senses = timing_senses_arr[cell_indices]
+            
+            # Vectorized validity check
+            valid_timing_types = {"combinational", "rising_edge", "falling_edge"}
+            valid_timing_senses = {"positive_unate", "negative_unate", "non_unate"}
+            
+            timing_type_mask = np.array([t in valid_timing_types for t in cell_timing_types])
+            timing_sense_mask = np.array([s in valid_timing_senses for s in cell_timing_senses])
+            valid_mask = timing_type_mask & timing_sense_mask
+            
+            if np.any(valid_mask):
+                # Apply validity filter
+                valid_indices = np.where(valid_mask)[0]
+                cell_arc_delays = cell_arc_delays[valid_indices]
+                cell_src_names = [cell_src_names[i] for i in valid_indices]
+                cell_sink_names = [cell_sink_names[i] for i in valid_indices]
+                cell_timing_types = cell_timing_types[valid_indices]
+                cell_timing_senses = cell_timing_senses[valid_indices].copy()
+                
+                # Handle non_unate expansion efficiently
+                non_unate_mask = (cell_timing_senses == "non_unate") & (cell_timing_types == "combinational")
+                non_unate_indices = np.where(non_unate_mask)[0]
+                
+                if len(non_unate_indices) > 0:
+                    # Change existing non_unate to positive_unate
+                    cell_timing_senses[non_unate_indices] = "positive_unate"
+                    
+                    # Prepare negative_unate copies
+                    neg_senses = ["negative_unate"] * len(non_unate_indices)
+                    neg_src_names = [cell_src_names[i] for i in non_unate_indices]
+                    neg_sink_names = [cell_sink_names[i] for i in non_unate_indices]
+                    neg_timing_types = cell_timing_types[non_unate_indices]
+                    neg_arc_delays = cell_arc_delays[non_unate_indices]
+                    
+                    # Concatenate all data at once
+                    cell_timing_senses = np.concatenate([cell_timing_senses, neg_senses])
+                    cell_src_names.extend(neg_src_names)
+                    cell_sink_names.extend(neg_sink_names)
+                    cell_timing_types = np.concatenate([cell_timing_types, neg_timing_types])
+                    cell_arc_delays = np.vstack([cell_arc_delays, neg_arc_delays])
+                
+                # Update edge timing senses vectorized
+                edge_mask = np.isin(cell_timing_types, ["rising_edge", "falling_edge"])
+                cell_timing_senses[edge_mask] = cell_timing_types[edge_mask]
+                
+                # Vectorized delay extraction
+                num_arcs = len(cell_timing_senses)
+                cell_max_delay_rise = np.full(num_arcs, np.inf)
+                cell_max_delay_fall = np.full(num_arcs, np.inf)
+                
+                # Check for late timing vectorized (first 4 values are NaN)
+                is_late = np.isnan(cell_arc_delays[:, :4]).all(axis=1)
+                
+                # Process each timing sense type vectorized
+                for sense, rise_early, fall_early, rise_late, fall_late in [
+                    ("positive_unate", 0, 3, 4, 7),
+                    ("negative_unate", 1, 2, 5, 6),
+                    ("rising_edge", 0, 1, 4, 5),
+                    ("falling_edge", 2, 3, 6, 7)
+                ]:
+                    sense_mask = cell_timing_senses == sense
+                    if np.any(sense_mask):
+                        sense_indices = np.where(sense_mask)[0]
+                        
+                        # Early timing
+                        early_mask = sense_mask & ~is_late
+                        if np.any(early_mask):
+                            early_indices = np.where(early_mask)[0]
+                            cell_max_delay_rise[early_indices] = cell_arc_delays[early_indices, rise_early]
+                            cell_max_delay_fall[early_indices] = cell_arc_delays[early_indices, fall_early]
+                        
+                        # Late timing
+                        late_mask = sense_mask & is_late
+                        if np.any(late_mask):
+                            late_indices = np.where(late_mask)[0]
+                            cell_max_delay_rise[late_indices] = cell_arc_delays[late_indices, rise_late]
+                            cell_max_delay_fall[late_indices] = cell_arc_delays[late_indices, fall_late]
+                
+                # Create cell arcs DataFrame
+                cell_arcs_df = pl.DataFrame({
+                    "from_pin.full_name": cell_src_names,
+                    "to_pin.full_name": cell_sink_names,
+                    "sense": cell_timing_senses.tolist(),
+                    "delay_max_rise": cell_max_delay_rise.tolist(),
+                    "delay_max_fall": cell_max_delay_fall.tolist()
+                })
+                
+                # Filter out infinite delays
+                cell_arcs_df = cell_arcs_df.filter(
+                    (pl.col("delay_max_rise") != float('inf')) & 
+                    (pl.col("delay_max_fall") != float('inf'))
+                )
+            else:
+                # Empty DataFrame if no valid cell arcs
+                cell_arcs_df = pl.DataFrame({
+                    "from_pin.full_name": [],
+                    "to_pin.full_name": [],
+                    "sense": [],
+                    "delay_max_rise": [],
+                    "delay_max_fall": []
+                })
+        else:
+            # Empty DataFrame if no cell arcs
+            cell_arcs_df = pl.DataFrame({
+                "from_pin.full_name": [],
+                "to_pin.full_name": [],
+                "sense": [],
+                "delay_max_rise": [],
+                "delay_max_fall": []
+            })
+        
+        # === WIRE ARCS PROCESSING ===
+        # Vectorized filtering for wire arcs
+        wire_mask = arc_types_arr == "wire arc"
+        wire_indices = np.where(wire_mask)[0]
+        
+        if len(wire_indices) > 0:
+            # Extract wire arc data using vectorized operations
+            wire_arc_delays = arc_delays_np[wire_indices]
+            wire_src_names = [src_pin_names[i] for i in wire_indices]
+            wire_sink_names = [sink_pin_names[i] for i in wire_indices]
+            
+            # Vectorized delay calculation
+            # delay_max_rise = max(delay[3], delay[7])
+            # delay_max_fall = max(delay[0], delay[4])
+            wire_max_delay_rise = np.maximum(wire_arc_delays[:, 3], wire_arc_delays[:, 7])
+            wire_max_delay_fall = np.maximum(wire_arc_delays[:, 0], wire_arc_delays[:, 4])
+            
+            # Create net arcs DataFrame
+            net_arcs_df = pl.DataFrame({
+                "from_pin.full_name": wire_src_names,
+                "to_pin.full_name": wire_sink_names,
+                "delay_max_rise": wire_max_delay_rise.tolist(),
+                "delay_max_fall": wire_max_delay_fall.tolist()
+            })
+        else:
+            # Empty DataFrame if no wire arcs
+            net_arcs_df = pl.DataFrame({
+                "from_pin.full_name": [],
+                "to_pin.full_name": [],
+                "delay_max_rise": [],
+                "delay_max_fall": []
+            })
+        
+        return cell_arcs_df, net_arcs_df
     
     def get_all_propagation_pin_names(seif):#
         return seif.timer.get_all_propagation_pin_names()
