@@ -7,6 +7,7 @@
 #include "io_parser/gp/GPDatabase.h"
 #include "gputimer/db/GTDatabase.h"
 #include "GPUTimer.h"
+#include "../../common/lib/Timing.h"
 
 namespace gt {
 
@@ -80,6 +81,77 @@ GPUTimer::GPUTimer(std::shared_ptr<GTDatabase> gtdb_, shared_ptr<TimingTorchRawD
         clock_period = gtdb.clocks.begin()->second.period();
     gtdb_holder = gtdb_;
     timing_raw_db_holder = timing_raw_db_;
+}
+
+py::tuple GPUTimer::get_arc_delay_with_metadata() {
+    int num_arcs = timing_raw_db.arcDelay.size(0);
+
+    // Create vectors to store metadata
+    std::vector<std::string> src_pin_names;
+    std::vector<std::string> sink_pin_names;
+    std::vector<std::string> arc_types;
+    //std::vector<vector<float>> arc_delays;
+    std::vector<torch::Tensor> arc_delays;
+    // the vector of timing type of each arc
+    // for net arcs, timing type = ""
+    std::vector<std::string> timing_types = gtdb.timing_types;
+    std::vector<std::string> timing_senses = gtdb.timing_senses;
+
+    for (int arc_id = 0; arc_id < num_arcs; ++arc_id) {
+        int src_pin_id = timing_raw_db.timing_arc_from_pin_id[arc_id].item<int>();
+        int sink_pin_id = timing_raw_db.timing_arc_to_pin_id[arc_id].item<int>();
+        std::string arc_type = (timing_raw_db.arc_types[arc_id].item<int>() ? "cell arc" : "wire arc");
+        //float arc_delay = timing_raw_db.arcDelay[arc_id].item<float>();        
+
+        //get the timing sense
+        // if (arc_type == "cell arc") {
+        //     TimingSense timing_sense = gtdb.liberty_timing_arcs[timing_raw_db.timing_arc_id_map[2*arc_id].item<int>()]->timing_sense_;
+        //     timing_senses.push_back(getTimingSenseName(timing_sense));
+        // }
+        // else
+        // {
+        //     // for net arcs, timing sense is "net arc"
+        //     timing_senses.push_back("net arc");
+        // }
+
+        src_pin_names.push_back(gtdb.pin_names[src_pin_id]);
+        sink_pin_names.push_back(gtdb.pin_names[sink_pin_id]);
+        arc_types.push_back(arc_type);
+        arc_delays.push_back(timing_raw_db.arcDelay[arc_id]);
+        
+
+        // get the timing type
+        // if (arc_type == "cell arc")
+        // {
+        //     // for cell arcs, timing type is the name of the timing type
+        //     TimingType timing_type = gtdb.liberty_timing_arcs[timing_raw_db.timing_arc_id_map[2*arc_id].item<int>()]->timing_type_ ;
+        //     std::string timing_type_name = getTimingTypeName(timing_type);
+        //     timing_types.push_back(timing_type_name);
+        // }
+        // else
+        // {
+        //     // for net arcs, timing type is empty string
+        //     timing_types.push_back("");
+        // }
+    }
+
+    // Return metadata as a Python-accessible structure
+    return py::make_tuple(src_pin_names, sink_pin_names, arc_types, arc_delays, timing_types, timing_senses);
+}
+py::list GPUTimer::get_all_propagation_pin_names() {
+    std::set<int> pin_ids;
+    for (int i = 0; i < num_arcs; ++i) {
+        int src_id = timing_raw_db.timing_arc_from_pin_id[i].item<int>();
+        int dst_id = timing_raw_db.timing_arc_to_pin_id[i].item<int>();
+        pin_ids.insert(src_id);
+        pin_ids.insert(dst_id);
+    }
+
+    py::list result;
+    for (int id : pin_ids) {
+        result.append(gtdb.pin_names[id]);
+    }
+    return result;
 }
 
 torch::Tensor GPUTimer::report_pin_at() {return timing_raw_db.pinAT;}

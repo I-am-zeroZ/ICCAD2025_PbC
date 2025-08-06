@@ -8,6 +8,7 @@
 #include "common/common.h"
 #include "common/lib/sdc/sdc.h"
 #include "gputimer/base.h"
+#include "../../common/lib/Timing.h"
 
 using std::set;
 using std::shared_ptr;
@@ -147,6 +148,8 @@ public:
     vector<int> arc_types, arc_id2test_id;
     vector<int> test_id2_arc_id;
     vector<int> net_is_clock;
+    vector<string> timing_senses;
+    vector<string> timing_types;
 
     // Timing Graph
     /// @param primary_inputs                 primary input pins

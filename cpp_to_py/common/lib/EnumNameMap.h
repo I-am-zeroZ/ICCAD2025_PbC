@@ -36,7 +36,7 @@ const string EnumNameMap<ENUM>::find(ENUM key) const {
     if (find_iter != enum_map_.end())
         return find_iter->second;
     else
-        return nullptr;
+        return "Not found";
 }
 
 template <class ENUM>
