@@ -506,6 +506,7 @@ void CellLib::finish_port_read(LibertyPort* liberty_port) {
 
     for (TimingArc* timing_arc : liberty_port->timing_arcs_) {
         timing_arc->encode_str_ = timing_arc->encode_arc();
+        // std::cout << "encode_str: " << timing_arc->encode_str_ << std::endl;
         if (liberty_port->timing_arcs_map_.find(timing_arc->encode_str_) != liberty_port->timing_arcs_map_.end()) {
             TimingArc* old_timing_arc = liberty_port->timing_arcs_map_[timing_arc->encode_str_];
             if (!timing_arc->is_cond_) {
@@ -515,6 +516,19 @@ void CellLib::finish_port_read(LibertyPort* liberty_port) {
             liberty_port->timing_arcs_map_[timing_arc->encode_str_] = timing_arc;
     }
 }
+// TODO: profile ASAP7 to see if timing senses are consistent across all cells with the same functionality
+// we only care about:
+// timing_sense = "combinational", timing_type = "positive_unate"/"negative_unate"/"non_unate"
+// timing_sense = "rising_edge", timing_type = "non_unate"
+// timing_sense = "falling_edge", timing_type = "non_unate"
+
+// Can probably use TimingArc::encode_arc() for identification
+// *: Cells of the same functionality should have the same pin names -> same from_port_->name and to_port_->name
+// from_port_->name and to_port_->name consists of only port names, no prefixes or suffixes
+
+// Traverse lib_cells_base_type2sizes_, key: base_type + size, value : vector of cell names
+// For each vector, check if all cells have the same timing_sense and timing_type for each port
+// If not, report the inconsistency
 
 void CellLib::finish_read() {
     for (auto [name, liberty_cell] : lib_cells_) {
@@ -560,25 +574,72 @@ void CellLib::finish_read() {
         }
     }
 
-    // report all timing types present in the cell
-    std::map<TimingType, bool> type_dict;
-    for (auto& [name, cell] : lib_cells_) {
-        for (auto& port : cell->ports_) {
-            for (auto& timing_arc : port->timing_arcs_) {
-                if (timing_arc->timing_type_ != TimingType::unknown) {
-                    type_dict[timing_arc->timing_type_] = true;
+    // TODO: profile ASAP7 to see if timing senses are consistent across all cells with the same functionality
+    // we only care about:
+    // timing_sense = "combinational", timing_type = "positive_unate"/"negative_unate"/"non_unate"
+    // timing_sense = "rising_edge", timing_type = "non_unate"
+    // timing_sense = "falling_edge", timing_type = "non_unate"
+    // Traverse lib_cells_base_type2sizes_
+    std::cout << "Checking timing consistency across cells..." << std::endl;
+    for (auto& [base_type_size, cell_names] : lib_cells_base_type2sizes_) {
+        if (cell_names.size() < 2) continue;
+        std::map<std::string, std::pair<TimingSense, TimingType>> port_timing_map;
+        for (const auto& cell_name : cell_names) {
+            LibertyCell* liberty_cell = lib_cells_[cell_name];
+            for (const auto& port : liberty_cell->ports_) {
+                if (port->is_bundle_) continue;  // skip bundle ports
+                for (const auto& timing_arc : port->timing_arcs_non_cond_non_bundle_) {
+                    std::string key = port->name + "_" + timing_arc->encode_str_;
+                    if (port_timing_map.find(key) == port_timing_map.end()) {
+                        port_timing_map[key] = {timing_arc->timing_sense_, timing_arc->timing_type_};
+                    } else {
+                        if (port_timing_map[key].first != timing_arc->timing_sense_ ||
+                            port_timing_map[key].second != timing_arc->timing_type_) {
+                            
+                            std::cout << "Inconsistent timing for port " << key << " in cell " << cell_name << std::endl;
+                            std::cout << "  Existing: " << getTimingSenseName(port_timing_map[key].first) << ", "
+                                      << getTimingTypeName(port_timing_map[key].second) << std::endl;
+                            std::cout << "  New: " << getTimingSenseName(timing_arc->timing_sense_) << ", "
+                                      << getTimingTypeName(timing_arc->timing_type_) << std::endl;
+
+                            logger.warning("Inconsistent timing for port %s in cell %s",
+                                key.c_str(),
+                                cell_name.c_str());
+
+                            logger.warning("  Existing: %s, %s",
+                                           getTimingSenseName(port_timing_map[key].first).c_str(),
+                                           getTimingTypeName(port_timing_map[key].second).c_str());
+                            logger.warning("  New: %s, %s",
+                                           getTimingSenseName(timing_arc->timing_sense_).c_str(),
+                                           getTimingTypeName(timing_arc->timing_type_).c_str());
+                        }
+                    }
                 }
             }
         }
     }
+    std::cout << "Timing consistency check completed." << std::endl;
 
-    std::cout << "Timing types present in the cell library: "<<std::endl;
-    std::cout << "{"<<std::endl;
-    for (const auto& kv : type_dict) {
-        std::cout << getTimingTypeName(kv.first) << std::endl;
+    // report all timing types present in the cell
+    // std::map<TimingType, bool> type_dict;
+    // for (auto& [name, cell] : lib_cells_) {
+    //     for (auto& port : cell->ports_) {
+    //         for (auto& timing_arc : port->timing_arcs_) {
+    //             if (timing_arc->timing_type_ != TimingType::unknown) {
+    //                 type_dict[timing_arc->timing_type_] = true;
+    //             }
+    //         }
+    //     }
+    // }
+
+    // std::cout << "Timing types present in the cell library: "<<std::endl;
+    // std::cout << "{"<<std::endl;
+    // for (const auto& kv : type_dict) {
+    //     std::cout << getTimingTypeName(kv.first) << std::endl;
         
-    }
-    std::cout << "}"<<std::endl;;
+    // }
+    // std::cout << "}"<<std::endl;
+    
 }
 
 };  // namespace gt
