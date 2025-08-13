@@ -575,6 +575,8 @@ bool GPDatabase::reset() {
     nets.clear();
 
     node_types_indices.clear();
+    node_id2node_name.clear();
+    node_id2celltype_name.clear();
 
     pin_id2node_id.clear();
     pin_id2net_id.clear();

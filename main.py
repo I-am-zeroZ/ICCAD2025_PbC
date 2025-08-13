@@ -78,6 +78,7 @@ def get_option():
     parser.add_argument('--wire_capacitance_per_micron', type=float, default=0.16e-15, help='unit wire capacitance, normalized across all layers')
     parser.add_argument('--gate_sizing', type=str2bool, default=False, help='perform gate sizing')
     parser.add_argument('--gate_sizing_inplace_changes', type=str2bool, default=False, help='perform gate sizing inplace changes')
+    parser.add_argument('--pre_gp_buffering', type=str2bool, default=False, help='perform pre-gp buffering')
 
     # detailed placement and evaluation
     parser.add_argument('--legalization', type=str2bool, default=True, help='perform lg') 

@@ -432,7 +432,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
     # Eval
     hpwl, overflow = evaluate_placement(node_pos, init_density_map, ps, data, args)
     hpwl, overflow = hpwl.item(), overflow.item()
-    info = ("%d_gp" % (iteration + 1), hpwl, data.design_name)
+    info = ("%d_init" % (iteration + 1), hpwl, data.design_name)
     if args.draw_placement:
         draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args)
     logger.info("After GP, best solution eval, exact HPWL: %.6E exact Overflow: %.4f" % (hpwl, overflow))
@@ -472,6 +472,61 @@ def run_placement_main_nesterov(args, logger):
             args.timing_opt = True
             logger.info("Timing optimization is enabled for gate sizing")
 
+    if args.pre_gp_buffering:
+        logger.info("Performing pre-GP buffer insertion...")
+        
+        try:
+            if args.timing_opt:    
+                # Create temporary gputimer for buffer insertion timing analysis
+                temp_gputimer = GPUTimer(data, rawdb, gpdb, params, args)
+                
+                # Get initial node positions for timing analysis
+                node_pos = torch.cat([data.node_pos[data.movable_index[0]:data.movable_index[1]].clone(), 
+                                    data.node_pos[data.movable_index[1]:]], dim=0)
+                
+                # Update timing information
+                temp_gputimer.update_timing(node_pos)
+                timing_metrics = temp_gputimer.report_timing_slack()
+                wns_early, tns_early, wns_late, tns_late = timing_metrics
+                logger.info(f"Pre-buffering timing: early WNS/TNS: {wns_early:.4f}/{tns_early:.4f} (ns) | late WNS/TNS: {wns_late:.4f}/{tns_late:.4f} (ns)")
+            
+            # TODO: Buffer insertion implementation
+            buffer_count = 0
+            # Your buffer insertion logic here
+            
+            # Clean up temporary timer
+            if args.timing_opt:    
+                del temp_gputimer
+                torch.cuda.empty_cache()
+            
+            if buffer_count > 0:
+                logger.info(f"Successfully inserted {buffer_count} buffers")
+                
+                # Reset and rebuild database structures after buffer insertion
+                gpdb.reset()
+                gpdb.setup()
+                
+                # Get new design info from updated gpdb
+                new_design_info = data.update_design_info(gpdb)
+                
+                # Free old data memory
+                del data
+                torch.cuda.empty_cache()
+                
+                # Create updated PlaceData
+                data = PlaceData(args, logger, **new_design_info)
+                data = data.to(device)
+                data = data.preprocess()
+                
+                # Regenerate dependent structures
+                get_init_density_map(rawdb, gpdb, data, args, logger)
+                data.init_filler()
+            
+            logger.info("Pre-GP buffer insertion completed")
+        except Exception as e:
+            logger.error(f"Error during buffer insertion: {str(e)}")
+            logger.warning("Continuing with placement without buffer insertion")
+
     gputimer = None
     if args.timing_opt:        
         gputimer = GPUTimer(data, rawdb, gpdb, params, args)
@@ -485,6 +540,7 @@ def run_placement_main_nesterov(args, logger):
             data.gate_sizer = GateSizer(rawdb, gpdb, gputimer)
             gate_sizer = data.gate_sizer
             
+    # for buffering: update gpdb, rawdb, gputimer, node_pos(?)
             
     # global placement
     node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter = global_placement_main(
