@@ -3,6 +3,7 @@
 #include "common/utils/utils.h"
 #include "common/db/Database.h"
 #include "gputimer/db/GTDatabase.h"
+#include <omp.h>
 #include <flute.hpp>
 using namespace Flute;
 

@@ -1,4 +1,10 @@
-#include <c10/cuda/CUDAStream.h>
+#ifdef __HIP_PLATFORM_AMD__
+#include <ATen/hip/impl/HIPStreamMasqueradingAsCUDA.h>
+#define getGPUStream()  at::hip::getCurrentHIPStreamMasqueradingAsCUDA()
+#else
+#include <ATen/cuda/CUDAContext.h>
+#define getGPUStream()  at::cuda::getCurrentCUDAStream()
+#endif
 #include <cuda.h>
 #include <cuda_runtime.h>
 #include <torch/extension.h>
@@ -252,7 +258,7 @@ torch::Tensor density_map_cuda_normalize_node(torch::Tensor node_pos,
                                               int num_bin_y,
                                               int num_nodes) {
     cudaSetDevice(node_pos.get_device());
-    auto stream = c10::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
 
     const int threads = 128;
     const int blocks = (num_nodes + threads - 1) / threads;
@@ -279,7 +285,7 @@ torch::Tensor density_map_cuda_forward(torch::Tensor normalize_node_info,
                                        int num_nodes,
                                        bool deterministic) {
     cudaSetDevice(normalize_node_info.get_device());
-    auto stream = c10::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
 
     int thread_count = 64;
     dim3 blockSize(2, 2, thread_count);
@@ -362,7 +368,7 @@ torch::Tensor density_map_cuda_backward(torch::Tensor normalize_node_info,
                                         int num_nodes,
                                         bool deterministic) {
     cudaSetDevice(normalize_node_info.get_device());
-    auto stream = c10::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
 
     if (deterministic) {
         int threads = 64;

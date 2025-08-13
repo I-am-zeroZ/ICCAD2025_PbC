@@ -9,7 +9,13 @@
  *      except tiny modifications on preprocessing and postprocessing
  */
 
-#include <c10/cuda/CUDAStream.h>
+#ifdef __HIP_PLATFORM_AMD__
+#include <ATen/hip/impl/HIPStreamMasqueradingAsCUDA.h>
+#define getGPUStream() at::hip::getCurrentHIPStreamMasqueradingAsCUDA()
+#else
+#include <ATen/cuda/CUDAContext.h>
+#define getGPUStream() at::cuda::getCurrentCUDAStream()
+#endif
 #include <float.h>
 #include <math.h>
 #include <torch/extension.h>
@@ -120,7 +126,7 @@ template <typename T>
 void dct2dPreprocessCudaLauncher(const T *x, T *y, const int M, const int N) {
     dim3 gridSize((N + TPB - 1) / TPB, (M + TPB - 1) / TPB, 1);
     dim3 blockSize(TPB, TPB, 1);
-    auto stream = c10::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
     dct2dPreprocess<T><<<gridSize, blockSize, 0, stream>>>(x, y, M, N, N / 2);
 }
 
@@ -208,7 +214,7 @@ void dct2dPostprocessCudaLauncher(
     const T *x, T *y, const int M, const int N, const T *__restrict__ expkM, const T *__restrict__ expkN) {
     dim3 gridSize((N / 2 + TPB - 1) / TPB, (M / 2 + TPB - 1) / TPB, 1);
     dim3 blockSize(TPB, TPB, 1);
-    auto stream = c10::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
     dct2dPostprocess<T, ComplexType<T>><<<gridSize, blockSize, 0, stream>>>((ComplexType<T> *)x,
                                                                             y,
                                                                             M,
@@ -333,7 +339,7 @@ void idct2_fft2PreprocessCudaLauncher(
     const T *x, T *y, const int M, const int N, const T *__restrict__ expkM, const T *__restrict__ expkN) {
     dim3 gridSize((N / 2 + TPB - 1) / TPB, (M / 2 + TPB - 1) / TPB, 1);
     dim3 blockSize(TPB, TPB, 1);
-    auto stream = c10::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
     idct2_fft2Preprocess<T, ComplexType<T>><<<gridSize, blockSize, 0, stream>>>(
         x, (ComplexType<T> *)y, M, N, M / 2, N / 2, (ComplexType<T> *)expkM, (ComplexType<T> *)expkN);
 }
@@ -369,7 +375,7 @@ template <typename T>
 void idct2_fft2PostprocessCudaLauncher(const T *x, T *y, const int M, const int N) {
     dim3 gridSize((N + TPB - 1) / TPB, (M + TPB - 1) / TPB, 1);
     dim3 blockSize(TPB, TPB, 1);
-    auto stream = c10::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
     idct2_fft2Postprocess<T><<<gridSize, blockSize, 0, stream>>>(x, y, M, N, N / 2, M * N);
 }
 
@@ -483,7 +489,7 @@ void idct_idxstPreprocessCudaLauncher(
     const T *x, T *y, const int M, const int N, const T *__restrict__ expkM, const T *__restrict__ expkN) {
     dim3 gridSize((N / 2 + TPB - 1) / TPB, (M / 2 + TPB - 1) / TPB, 1);
     dim3 blockSize(TPB, TPB, 1);
-    auto stream = c10::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
     idct_idxstPreprocess<T, ComplexType<T>><<<gridSize, blockSize, 0, stream>>>(
         x, (ComplexType<T> *)y, M, N, M / 2, N / 2, (ComplexType<T> *)expkM, (ComplexType<T> *)expkN);
 }
@@ -527,7 +533,7 @@ template <typename T>
 void idct_idxstPostprocessCudaLauncher(const T *x, T *y, const int M, const int N) {
     dim3 gridSize((N + TPB - 1) / TPB, (M + TPB - 1) / TPB, 1);
     dim3 blockSize(TPB, TPB, 1);
-    auto stream = c10::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
     idct_idxstPostprocess<T><<<gridSize, blockSize, 0, stream>>>(x, y, M, N, N / 2, M * N);
 }
 
@@ -645,7 +651,7 @@ void idxst_idctPreprocessCudaLauncher(
     const T *x, T *y, const int M, const int N, const T *__restrict__ expkM, const T *__restrict__ expkN) {
     dim3 gridSize((N / 2 + TPB - 1) / TPB, (M / 2 + TPB - 1) / TPB, 1);
     dim3 blockSize(TPB, TPB, 1);
-    auto stream = c10::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
     idxst_idctPreprocess<T, ComplexType<T>><<<gridSize, blockSize, 0, stream>>>(
         x, (ComplexType<T> *)y, M, N, M / 2, N / 2, (ComplexType<T> *)expkM, (ComplexType<T> *)expkN);
 }
@@ -689,7 +695,7 @@ template <typename T>
 void idxst_idctPostprocessCudaLauncher(const T *x, T *y, const int M, const int N) {
     dim3 gridSize((N + TPB - 1) / TPB, (M + TPB - 1) / TPB, 1);
     dim3 blockSize(TPB, TPB, 1);
-    auto stream = c10::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
     idxst_idctPostprocess<T><<<gridSize, blockSize, 0, stream>>>(x, y, M, N, N / 2, M * N);
 }
 

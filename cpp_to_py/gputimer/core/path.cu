@@ -1,4 +1,10 @@
+#ifdef __HIP_PLATFORM_AMD__
+#include <ATen/hip/impl/HIPStreamMasqueradingAsCUDA.h>
+#define getGPUStream()  at::hip::getCurrentHIPStreamMasqueradingAsCUDA()
+#else
 #include <ATen/cuda/CUDAContext.h>
+#define getGPUStream()  at::cuda::getCurrentCUDAStream()
+#endif
 #include <cuda.h>
 #include <cuda_runtime.h>
 #include <torch/extension.h>
@@ -117,7 +123,7 @@ std::tuple<torch::Tensor, torch::Tensor> explore_path(index_type* at_prefix_pin,
                                                       int K,
                                                       bool deterministic) {
     cudaSetDevice(indices.get_device());
-    auto stream = at::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
     torch::Tensor from_pin_delay = torch::zeros({num_pins}, torch::dtype(torch::kFloat32).device(indices.device())).contiguous();
     torch::Tensor pin_visited = torch::zeros({num_pins}, torch::dtype(torch::kInt32).device(indices.device())).contiguous();
 

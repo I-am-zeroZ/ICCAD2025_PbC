@@ -2,7 +2,7 @@
 
 #include "GPUTimer.h"
 #include "gputimer/db/GTDatabase.h"
-#include "gputiming.h"
+#include "gputiming.cuh"
 #include "utils.cuh"
 
 namespace gt {

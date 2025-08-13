@@ -1,4 +1,8 @@
+#ifdef __HIP_PLATFORM_AMD__
+#include <gpugr/taskflow/hipflow.hpp>
+#else
 #include <gpugr/taskflow/cudaflow.hpp>
+#endif
 
 #include "MazeRoute.h"
 

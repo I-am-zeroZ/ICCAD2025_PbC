@@ -1,4 +1,10 @@
+#ifdef __HIP_PLATFORM_AMD__
+#include <ATen/hip/impl/HIPStreamMasqueradingAsCUDA.h>
+#define getGPUStream()  at::hip::getCurrentHIPStreamMasqueradingAsCUDA()
+#else
 #include <ATen/cuda/CUDAContext.h>
+#define getGPUStream()  at::cuda::getCurrentCUDAStream()
+#endif
 #include <cuda.h>
 #include <cuda_runtime.h>
 #include <torch/extension.h>
@@ -134,7 +140,7 @@ void calc_node_grad_cuda(torch::Tensor node_grad,
                          int num_nodes,
                          bool deterministic) {
     if (deterministic) {
-        auto stream = at::cuda::getCurrentCUDAStream();
+        auto stream = getGPUStream();
         const int threads = 128;
         const int blocks = (num_nodes * 2 + threads - 1) / threads;
         calc_node_grad_deterministic_cuda_kernel<<<blocks, threads, 0, stream>>>(
@@ -163,7 +169,7 @@ std::vector<torch::Tensor> wa_wirelength_timing_weight_cuda(torch::Tensor node_p
                                                             float gamma,
                                                             bool deterministic) {
     cudaSetDevice(node_pos.get_device());
-    auto stream = at::cuda::getCurrentCUDAStream();
+    auto stream = getGPUStream();
 
     const auto num_nodes = node_pos.size(0);
     const auto num_pins = pin_id2node_id.size(0);

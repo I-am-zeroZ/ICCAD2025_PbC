@@ -1,4 +1,8 @@
-#include <ATen/cuda/CUDAContext.h>
+#ifdef __HIP_PLATFORM_AMD__
+#include <hip/hip_common.h>
+#include <hip/hip_cooperative_groups.h>
+#define __syncwarp() warp.sync();
+#endif
 #include <cuda.h>
 #include <cuda_runtime.h>
 #include <torch/extension.h>
@@ -27,6 +31,10 @@ __global__ void RCTreeNet(float *x,
                           int *net_is_clock,
                           float cf,
                           float rf) {
+#ifdef __HIP_PLATFORM_AMD__
+    auto block = cooperative_groups::this_thread_block();                                                                              
+    auto warp = cooperative_groups::tiled_partition<64>(block);
+#endif
     int idx = blockIdx.x * blockDim.z + threadIdx.z;
     int attr = threadIdx.x;
     __shared__ float shared_mem[NUM_ATTR][THREADS_PER_PIN][THREADS_PER_BLOCK / (THREADS_PER_PIN * NUM_ATTR)];
@@ -230,7 +238,7 @@ __global__ void flatten_rc_kernel(const int *edge_from,
         __syncthreads();
 
         // sort according to dist and cnts
-        extern __shared__ int offset;
+        __shared__ int offset;
         if (threadIdx.x == 0) {
             offset = 0;
         }

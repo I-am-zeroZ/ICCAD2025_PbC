@@ -1,5 +1,9 @@
-
-#include "gputiming.h"
+#ifdef __HIP_PLATFORM_AMD__
+#include <hip/hip_common.h>
+#include <hip/hip_cooperative_groups.h>
+#define __syncwarp() warp.sync();
+#endif
+#include "gputiming.cuh"
 #include "utils.cuh"
 #include <queue>
 
@@ -280,6 +284,10 @@ __global__ void propagatePinLSE(index_type *level_list,
                              int *timing_arc_id_map,
                              index_type level_start_offset,
                              int num_pins_level) {
+#ifdef __HIP_PLATFORM_AMD__
+    auto block = cooperative_groups::this_thread_block();                                                                              
+    auto warp = cooperative_groups::tiled_partition<64>(block);
+#endif
     const int idx = blockIdx.x * blockDim.z + threadIdx.z;
     const int pin_idx = idx;
     __shared__ float local_pinAT_LSE_shared[2][THREADS_PER_PIN_LSE][THREADS_PER_BLOCK/THREADS_PER_PIN_LSE/2];
@@ -494,6 +502,10 @@ __global__ void propagatePinBack(index_type *level_list,
                                  int num_pins_level,
                                  float clock_period,
                                  GPULutAllocator *d_allocator) {
+#ifdef __HIP_PLATFORM_AMD__
+    auto block = cooperative_groups::this_thread_block();                                                                                 
+    auto warp = cooperative_groups::tiled_partition<64>(block);
+#endif
     const int idx = blockIdx.x * blockDim.z + threadIdx.z;
     const int internal_id = threadIdx.x + threadIdx.y * blockDim.x + threadIdx.z * blockDim.x * blockDim.y;
     const int pin_idx = idx;
@@ -572,6 +584,10 @@ __global__ void propagatePinBackLSE(index_type *level_list,
     float *pinSlack_grad,
     index_type level_start_offset,
     int num_pins_level){
+#ifdef __HIP_PLATFORM_AMD__
+    auto block = cooperative_groups::this_thread_block();                                                                                 
+    auto warp = cooperative_groups::tiled_partition<64>(block);
+#endif
     const int idx = blockIdx.x * blockDim.z + threadIdx.z;
     const int internal_id = threadIdx.x + threadIdx.y * blockDim.x + threadIdx.z * blockDim.x * blockDim.y;
     const int pin_idx = idx;

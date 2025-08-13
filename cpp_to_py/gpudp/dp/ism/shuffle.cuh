@@ -1,7 +1,7 @@
 #pragma once
 
-#include <curand.h>
-#include <curand_kernel.h>
+// #include <curand.h>
+// #include <curand_kernel.h>
 
 #include "gpudp/dp/utils.cuh"
 
