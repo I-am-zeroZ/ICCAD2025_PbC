@@ -135,6 +135,17 @@ public:
     void reserveSNets(const size_t n) { snets.reserve(n); }
     SNet* addSNet(const string& name);
 
+    // Buffering API
+    bool insertBuffer(
+    const string& bufferName,    // Name for new buffer instance
+    const string& bufferType,    // Cell type name for buffer (e.g., "BUF_X1")
+    const string& net_name,                 // Source net to buffer
+    vector<string> sink_pin_names,       // Sink pins to move to new net
+    int bufferX,                 // X coordinate for buffer placement
+    int bufferY                  // Y coordinate for buffer placement
+    );
+    bool test_buffering();
+
     // Gate sizing API
     std::unordered_map<std::string, std::pair<std::string, std::string>> cell_type_changes;
     void _update_cell_type_changes(const string& cellName, const string& oldCellTypeName, const string& newCellTypeName);

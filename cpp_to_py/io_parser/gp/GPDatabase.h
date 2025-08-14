@@ -219,6 +219,7 @@ public:
     void transferOrient();
     bool setup();
     bool reset();
+    bool update();
 
     void setup_random_place();
 

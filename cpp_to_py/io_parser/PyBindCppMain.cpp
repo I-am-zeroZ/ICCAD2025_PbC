@@ -148,6 +148,13 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("load", &db::Database::load)
         .def("setup", &db::Database::setup)
         .def("reset", &db::Database::reset)
+        // Buffering API
+        .def("insertBuffer", py::overload_cast<const std::string&, const std::string&, 
+            const std::string&, std::vector<std::string>, int, int>(&db::Database::insertBuffer),
+            py::arg("buffer_name"), py::arg("buffer_type"), py::arg("net_name"),
+            py::arg("sink_pin_names"), py::arg("buffer_x"), py::arg("buffer_y"),
+            "Insert a buffer into the design")
+        .def("test_buffering", &db::Database::test_buffering)
         // Gate sizing API
         .def("change_cell_type", &db::Database::changeCellType)
         .def("change_cell_type_by_power", &db::Database::changeCellTypeByPower)

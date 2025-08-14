@@ -146,6 +146,7 @@ void GPDatabase::addRegion(index_type dbregion_id) {
     region.setOriDBId(dbregion_id);
     assert_msg(static_cast<index_type>(dbregion->id) == dbregion_id,
                "Set Region ID incorrectly! Please check origin DB");
+    logger.info("dbregion_id: {%i}, region.getId(): {%i}", dbregion_id, region.getId());
     assert_msg(dbregion_id == region.getId(), "Set Region ID incorrectly! Please check GPDatabase");
     region.setType(dbregion->type());
     for (auto& rect : dbregion->rects) {
@@ -565,14 +566,30 @@ bool GPDatabase::setup() {
     return true;
 }
 
+bool GPDatabase::update() {
+    setupNum();
+    setupRegions();
+    setupNodes();
+    setupNets();
+    setupIndexMap();
+    setupCheckVar();
+    transferOrient();
+    logger.info("Finish initializing global placement database");
+    return true;
+}
+
 bool GPDatabase::reset() {
     num_nodes = 0;
     num_pins = 0;
     num_nets = 0;
+    num_regions = 0;
 
     nodes.clear();
+    node_names.clear();
     pins.clear();
+    pin_names.clear();
     nets.clear();
+    net_names.clear();
 
     node_types_indices.clear();
     node_id2node_name.clear();
@@ -583,6 +600,7 @@ bool GPDatabase::reset() {
 
     nodes_id2pins_id.clear();
     nets_id2pins_id.clear();
+    regions.clear();
 
     return true;
 }

@@ -1710,3 +1710,129 @@ string Database::decreaseCellSize(const string& cellName) {
     }
     return nextSizeDown;
 }
+
+// buffering APIS
+bool Database::insertBuffer(
+    const string& bufferName,    // Name for new buffer instance
+    const string& bufferType,    // Cell type name for buffer (e.g., "BUF_X1")
+    const string& net_name,                 // Source net to buffer
+    vector<string> sink_pin_names,       // Sink pins to move to new net
+    int bufferX,                 // X coordinate for buffer placement
+    int bufferY                  // Y coordinate for buffer placement
+) {
+
+    // 1. Get buffer cell type
+    CellType* bufferCellType = getCellType(bufferType);
+    if (!bufferCellType) {
+        logger.error("Buffer cell type %s not found", bufferType.c_str());
+        return false;
+    }
+
+    // 2. Create buffer cell instance
+    Cell* bufferCell = addCell(bufferName, bufferCellType);
+    if (!bufferCell) {
+        logger.error("Failed to create buffer cell %s", bufferName.c_str());
+        return false;
+    }
+
+    // 3. Place the buffer
+    bufferCell->place(bufferX, bufferY);
+    bufferCell->region = regions[0];
+
+    // 4. Create new net for buffer output
+    string outNetName = bufferName + "_out";
+    Net* outNet = addNet(outNetName);
+    if (!outNet) {
+        logger.error("Failed to create output net %s", outNetName.c_str());
+        return false;
+    }
+
+    // 5. Find buffer input and output pins
+    Pin* bufferInPin = nullptr;
+    Pin* bufferOutPin = nullptr;
+    for (unsigned i = 0; i < bufferCell->numPins(); ++i) {
+        Pin* pin = bufferCell->pin(i);
+        if (pin->type->direction() == 'i') {  // Input pin
+            bufferInPin = pin;
+        } else if (pin->type->direction() == 'o') {  // Output pin
+            bufferOutPin = pin;
+        }
+    }
+
+    if (!bufferInPin || !bufferOutPin) {
+        logger.error("Buffer %s missing input or output pin", bufferName.c_str());
+        return false;
+    }
+
+    // 6. Connect buffer input to source net
+    Net* srcNet = getNet(net_name);
+    bufferInPin->net = srcNet;
+    bufferInPin->is_connected = true;
+    srcNet->pins.push_back(bufferInPin);
+
+    // 7. Connect buffer output to new net
+    bufferOutPin->net = outNet;
+    bufferOutPin->is_connected = true;
+    outNet->pins.push_back(bufferOutPin);
+
+    // 8. Move sink pins from source net to output net
+    for (string sink_name : sink_pin_names) {
+        Pin* sink = nullptr;
+        for (Pin* pin : srcNet->pins) {
+            if (pin->name == sink_name) {
+                sink = pin;
+                break;
+            }
+        }
+        if (!sink) {
+            logger.error("Sink pin %s not found in net %s", sink_name.c_str(), net_name.c_str());
+            continue;
+        }
+
+        // Remove from source net
+        auto it = std::find(srcNet->pins.begin(), srcNet->pins.end(), sink);
+        if (it != srcNet->pins.end()) {
+            srcNet->pins.erase(it);
+        }
+
+        // Add to output net
+        sink->net = outNet;
+        outNet->pins.push_back(sink);
+    }
+
+    return true;
+}
+
+bool Database::test_buffering()
+{
+    string buffer_type = "BUFx12_ASAP7_75t_R";
+    // randomly pick a net
+    Net* net = nets[rand() % nets.size()];
+    // randomly pick a pin from net
+    Pin* sink_pin = net->pins[rand() % net->pins.size()];
+
+    // find the src pin of net
+    Pin* src_pin = nullptr;
+    for (Pin* pin : net->pins) {
+        if (pin->type->direction() == 'i') {
+            src_pin = pin;
+            break;
+        }
+    }
+
+    // find the pos of the src pin
+    int src_x, src_y;
+    src_pin->getPinCenter(src_x, src_y);
+
+    // find the pos of the sink pin
+    int sink_x, sink_y;
+    sink_pin->getPinCenter(sink_x, sink_y);
+
+    int x = (src_x + sink_x) / 2;
+    int y = (src_y + sink_y) / 2;
+
+    string buffer_name = "test_buf";
+
+    // Call the insertBuffer function with the selected parameters
+    return insertBuffer(buffer_name, buffer_type, net->name, { sink_pin->name }, x, y);
+}

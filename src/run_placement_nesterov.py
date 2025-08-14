@@ -2,6 +2,7 @@ from utils import *
 from src import *
 from functools import partial
 import random
+from src.core.buffer_insertion import BufferInsertion
 # from src.gate_sizing import GateSizer
 
 def get_trunc_node_pos_fn(mov_node_size, data):
@@ -475,11 +476,18 @@ def run_placement_main_nesterov(args, logger):
     if args.pre_gp_buffering:
         logger.info("Performing pre-GP buffer insertion...")
         
+        # Initialize BufferInsertion obj
+        buffer_inserter = BufferInsertion(rawdb, gpdb, data)
+
         try:
             if args.timing_opt:    
                 # Create temporary gputimer for buffer insertion timing analysis
+                # compute the time spent on the creation of this gputimer
+                start_time = time.time()
                 temp_gputimer = GPUTimer(data, rawdb, gpdb, params, args)
-                
+                creation_time = time.time() - start_time
+                logger.info(f"Time spent on temp_gputimer creation: {creation_time:.4f} seconds")
+
                 # Get initial node positions for timing analysis
                 node_pos = torch.cat([data.node_pos[data.movable_index[0]:data.movable_index[1]].clone(), 
                                     data.node_pos[data.movable_index[1]:]], dim=0)
@@ -491,38 +499,53 @@ def run_placement_main_nesterov(args, logger):
                 logger.info(f"Pre-buffering timing: early WNS/TNS: {wns_early:.4f}/{tns_early:.4f} (ns) | late WNS/TNS: {wns_late:.4f}/{tns_late:.4f} (ns)")
             
             # TODO: Buffer insertion implementation
-            buffer_count = 0
-            # Your buffer insertion logic here
+            buffer_count = 1
             
-            # Clean up temporary timer
-            if args.timing_opt:    
-                del temp_gputimer
-                torch.cuda.empty_cache()
-            
+
             if buffer_count > 0:
                 logger.info(f"Successfully inserted {buffer_count} buffers")
                 
                 # Reset and rebuild database structures after buffer insertion
-                gpdb.reset()
-                gpdb.setup()
+                # gpdb.reset()
+                # gpdb.setup()
                 
                 # Get new design info from updated gpdb
-                new_design_info = data.update_design_info(gpdb)
+                # new_design_info = data.update_design_info(gpdb)
                 
                 # Free old data memory
-                del data
-                torch.cuda.empty_cache()
+                # del data
+                # torch.cuda.empty_cache()
                 
                 # Create updated PlaceData
-                data = PlaceData(args, logger, **new_design_info)
-                data = data.to(device)
-                data = data.preprocess()
+                # data = PlaceData(args, logger, **new_design_info)
+                # data = data.to(device)
+                # data = data.preprocess()
+                
+                # Your buffer insertion logic here
+                buffer_inserter.test_buffering()
+                logger.info("Buffer insertion test completed successfully")
+                
+                # compute the time spent on gpdb and data refreshment
+                start_time = time.time()
+                data = buffer_inserter.refresh_gpdb_data(args, logger, device)
+                refresh_time = time.time() - start_time
+                logger.info(f"Time spent on gpdb and data refreshment: {refresh_time:.4f} seconds")
                 
                 # Regenerate dependent structures
                 get_init_density_map(rawdb, gpdb, data, args, logger)
                 data.init_filler()
             
             logger.info("Pre-GP buffer insertion completed")
+            
+            # Clean up temporary timer
+            if args.timing_opt:    
+                # compute the time to destruct temp_gputimer
+                start_time = time.time()
+                del temp_gputimer
+                torch.cuda.empty_cache()
+                destruction_time = time.time() - start_time
+                logger.info(f"Time spent on temp_gputimer destruction: {destruction_time:.4f} seconds")
+
         except Exception as e:
             logger.error(f"Error during buffer insertion: {str(e)}")
             logger.warning("Continuing with placement without buffer insertion")
@@ -531,6 +554,7 @@ def run_placement_main_nesterov(args, logger):
     if args.timing_opt:        
         gputimer = GPUTimer(data, rawdb, gpdb, params, args)
         data.gputimer = gputimer
+        logger.info("Timing optimization is enabled, using GPUTimer for timing analysis")
         def timing_eval_func(node_pos):
             gputimer.update_timing_eval(node_pos)
             wns_early, tns_early, wns_late, tns_late = gputimer.report_timing_slack()
@@ -538,10 +562,12 @@ def run_placement_main_nesterov(args, logger):
             return wns_early, tns_early, wns_late, tns_late
         if args.gate_sizing:
             data.gate_sizer = GateSizer(rawdb, gpdb, gputimer)
+            logger.info("Gate sizing is enabled, using GateSizer for gate sizing")
             gate_sizer = data.gate_sizer
             
     # for buffering: update gpdb, rawdb, gputimer, node_pos(?)
             
+    logger.info("gp start")
     # global placement
     node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter = global_placement_main(
         gpdb, rawdb, ps, data, args, logger, params, gputimer, gate_sizer
