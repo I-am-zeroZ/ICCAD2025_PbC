@@ -568,13 +568,15 @@ bool GPDatabase::setup() {
 
 bool GPDatabase::update() {
     setupNum();
-    setupRegions();
+    // setupRegions();
     setupNodes();
     setupNets();
     setupIndexMap();
     setupCheckVar();
     transferOrient();
     logger.info("Finish initializing global placement database");
+
+    // test_buf_debug("test_buf");
     return true;
 }
 
@@ -582,7 +584,7 @@ bool GPDatabase::reset() {
     num_nodes = 0;
     num_pins = 0;
     num_nets = 0;
-    num_regions = 0;
+    // num_regions = 0;
 
     nodes.clear();
     node_names.clear();
@@ -600,7 +602,7 @@ bool GPDatabase::reset() {
 
     nodes_id2pins_id.clear();
     nets_id2pins_id.clear();
-    regions.clear();
+    // regions.clear();
 
     return true;
 }

@@ -263,6 +263,30 @@ public:
     // Write Placement
     void writePlacement(const std::string& given_prefix = "", const std::string& format = "", bool inplace_changes=false);
     void writeNetlist(const std::string& given_prefix = "");
+
+    // for debugginf
+    void test_buf_debug(std::string buf_name)
+    {
+        // find the GPNode by the name buf_name
+        auto it = std::find_if(nodes.begin(), nodes.end(), [&](const GPNode& node) {
+            return node.getName() == buf_name;
+        });
+        if (it != nodes.end()) {
+            // GPNode found
+            // std::cout << "Found GPNode: " << it->getName() << std::endl;
+            logger.info("Found GPNode: %s", it->getName().c_str());
+        } else {
+            // GPNode not found
+            // std::cout << "GPNode not found: " << buf_name << std::endl;
+            logger.info("GPNode not found: %s", buf_name.c_str());
+        }
+
+        // print the content of portMap
+        for (const auto& [port_name, port] : it->portMap) {
+            // std::cout << "Port Name: " << port_name << ", Port: " << port << std::endl;
+            logger.info("Port Name: %s, Port: %d", port_name.c_str(), port);
+        }
+    }
 };
 
 }  // namespace gp

@@ -1464,6 +1464,11 @@ void Database::writeCellTypeChanges(const string& filename) {
     file.close();
 }
 
+void Database::writeBufferInsertion(const string& filename)
+{
+    //TODO: changelist output for buffeing
+}
+
 bool Database::changeCellType(const string& cellName, const string& newCellTypeName, bool updateMapping) {
     Cell* cell = getCell(cellName);
     if (!cell) {
@@ -1742,6 +1747,8 @@ bool Database::insertBuffer(
     // 4. Create new net for buffer output
     string outNetName = bufferName + "_out";
     Net* outNet = addNet(outNetName);
+    Net* srcNet = getNet(net_name);
+
     if (!outNet) {
         logger.error("Failed to create output net %s", outNetName.c_str());
         return false;
@@ -1752,7 +1759,7 @@ bool Database::insertBuffer(
     Pin* bufferOutPin = nullptr;
     for (unsigned i = 0; i < bufferCell->numPins(); ++i) {
         Pin* pin = bufferCell->pin(i);
-        if (pin->type->direction() == 'i') {  // Input pin
+        if (pin->type->direction() == 'i' && pin->type->type() == 's') {  // Input pin
             bufferInPin = pin;
         } else if (pin->type->direction() == 'o') {  // Output pin
             bufferOutPin = pin;
@@ -1765,7 +1772,6 @@ bool Database::insertBuffer(
     }
 
     // 6. Connect buffer input to source net
-    Net* srcNet = getNet(net_name);
     bufferInPin->net = srcNet;
     bufferInPin->is_connected = true;
     srcNet->pins.push_back(bufferInPin);
