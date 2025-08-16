@@ -162,6 +162,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("get_cell_power", &db::Database::getCellPower)
         .def("get_best_cell_size_by_power", &db::Database::getBestCellSizeByPower)
         .def("get_cell_type_name", &db::Database::getCellTypeName)
+        .def("get_cell_class_name", &db::Database::getCellClassName)
         .def("increase_cell_size", &db::Database::increaseCellSize)
         .def("decrease_cell_size", &db::Database::decreaseCellSize)
         // .def("write_cell_type_changes", &db::Database::writeCellTypeChanges)

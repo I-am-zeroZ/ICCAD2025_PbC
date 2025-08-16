@@ -600,6 +600,21 @@ def run_placement_main_nesterov(args, logger):
                 print(f"Stage: {stage}, Gradient: {grad}")
             print("\n")
 
+    gradient_list = []
+    for inst_name, grad in insta.netArc_2_riseFallGrads.items():
+        gradient_list.append((inst_name, sum(grad), grad))
+
+    gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1])
+
+    # 檢查輸出
+    for inst_name, _, grad in gradient_list_sorted:
+        print(f"Instance: {inst_name}, Gradient: {grad}")
+
+    for inst_name, _, grad in gradient_list_sorted:
+        typename = rawdb.get_cell_type_name(inst_name)
+        if "NAND2" in typename:
+            print(f"Instance: {inst_name}, type {typename}, Gradient: {grad}")
+
     # detail placement
     node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
         node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer

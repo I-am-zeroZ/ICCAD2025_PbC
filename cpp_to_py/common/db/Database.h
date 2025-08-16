@@ -166,6 +166,7 @@ public:
     float getCellPower(const string& cellTypeName);
     string getBestCellSizeByPower(const string& cellName, float targetPower);
     string getCellTypeName(const string& cellName);
+    string getCellClassName(const string& cellName);    
     string increaseCellSize(const string& cellName); // return the new cell type name
     string decreaseCellSize(const string& cellName); // return the new cell type name
 

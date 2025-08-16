@@ -1615,6 +1615,21 @@ string Database::getCellTypeName(const string& cellName) {
     return cell->ctype()->name;
 }
 
+string Database::getCellClassName(const string& cellName) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return "";
+    }
+
+    if (!cell->ctype()) {
+        logger.error("Cell %s has no cell type", cellName.c_str());
+        return "";
+    }
+
+    return cell->ctype()->cls;
+}
+
 string Database::getBestCellSizeByPower(const string& cellName, float targetPower) {
     Cell* cell = getCell(cellName);
     if (!cell) {
