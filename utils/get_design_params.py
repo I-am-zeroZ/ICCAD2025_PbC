@@ -215,6 +215,16 @@ def single_iccad2025(dataset_root, design_name, placement=None):
     # lefs.append(os.path.join(root, "ASAP7", "techlef", "asap7_tech_1x_201209.lef"))
     # lefs.append(os.path.join(root, design_name, f"{design_name}.lef"))
     libs = [os.path.join(root, "ASAP7", "LIB", i) for i in os.listdir(os.path.join(root, "ASAP7", "LIB")) if i.endswith(".lib")]
+    design_path = os.path.join(root, design_name)
+    insta_inputs_path = None
+    for rt, dirs, files in os.walk(design_path):
+        for dir_name in dirs:
+            if dir_name.startswith('INSTA'):
+                insta_inputs_path = os.path.join(rt, dir_name)
+                break
+        if insta_inputs_path:
+            break
+    
     params = {
         "benchmark": benchmark,
         "cell_lef": "%s/%s/%s.lef" % (root, design_name, design_name),
@@ -224,6 +234,7 @@ def single_iccad2025(dataset_root, design_name, placement=None):
         "verilog": "%s/%s/%s.v" % (root, design_name, design_name),
         "sdc": "%s/%s/%s.sdc" % (root, design_name, design_name),
         "design_name": design_name,
+        "insta_input_path": insta_inputs_path
     }
     return params
 

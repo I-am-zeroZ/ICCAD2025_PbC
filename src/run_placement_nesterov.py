@@ -1,3 +1,4 @@
+from thirdparty.INSTA import *
 from utils import *
 from src import *
 from functools import partial
@@ -450,6 +451,13 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
 def run_placement_main_nesterov(args, logger):
     total_start = time.time()
     params = find_design_params(args, logger)
+    insta_input_path = params["insta_input_path"]
+    design_name = params["design_name"]
+    # initialization of INSTA
+    insta = INSTA()
+    insta.do_set_insta_path(insta_input_path, design_name)
+    insta.do_initialization()
+    
     data, rawdb, gpdb = load_dataset(args, logger, params)
     device = torch.device(
         "cuda:{}".format(args.gpu) if torch.cuda.is_available() else "cpu"
@@ -574,6 +582,23 @@ def run_placement_main_nesterov(args, logger):
     )
     if args.timing_opt:
         wns_early_gp, tns_early_gp, wns_late_gp, tns_late_gp = timing_eval_func(node_pos)
+    
+    cell_arcs_df, net_arcs_df = gputimer.get_arc_df()
+    success = insta.update_placement(cell_arcs_df, net_arcs_df)
+    if not success:
+        logger.error("INSTA placement update failed")
+        return None
+    insta.do_diff_propagation(plot=False)
+    (-insta.tns).backward()
+    insta.do_extract_arc_grads()
+    # dump the gradients into the log file
+    with open('INSTA_grads.log', 'w') as f:
+        from contextlib import redirect_stdout
+        with redirect_stdout(f):
+            print("Stage gradients:")
+            for stage, grad in insta.outPinName_2_stageGrad.items():
+                print(f"Stage: {stage}, Gradient: {grad}")
+            print("\n")
 
     # detail placement
     node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
