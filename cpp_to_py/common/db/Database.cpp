@@ -136,8 +136,9 @@ void Database::load() {
         // Sort cell sizes from small to large based on numeric multiplier
         std::sort(cell_sizes.begin(), cell_sizes.end(), [&](const string& a, const string& b) {
             // Extract size multiplier from cell names (e.g., "x2", "x4", "x10")
-            auto get_size_multiplier = [](const string& cell_name) -> int {
+            auto get_size_multiplier = [](const string& cell_name) -> double {
                 size_t pos_x = cell_name.find('x');
+                size_t pos_p = cell_name.find('p');
                 if (pos_x == string::npos) {
                     // Debug: log cell names that don't have 'x'
                     logger.debug("Cell name without 'x': %s", cell_name.c_str());
@@ -152,6 +153,13 @@ void Database::load() {
                 }
                 
                 string size_part = cell_name.substr(pos_x + 1, pos_under - pos_x - 1);
+
+                // 'p' symbolizes the decimal point
+                if(pos_p != string::npos)
+                {
+                    string int_part = size_part.substr(0, pos_p - pos_x - 1);
+                    size_part = (int_part.empty() ? "0" : int_part) + "." + size_part.substr(pos_p - pos_x);
+                }
                 
                 // Handle "f" suffix (fast variant) - treat as decimal
                 if (size_part.back() == 'f') {
@@ -166,31 +174,32 @@ void Database::load() {
                     }
                     
                     // Check if the string contains only digits
-                    if (size_part.find_first_not_of("0123456789") != string::npos) {
-                        logger.debug("Non-numeric size part '%s' for cell: %s", size_part.c_str(), cell_name.c_str());
-                        return 0; // Return 0 for non-numeric strings
-                    }
+                    // if (size_part.find_first_not_of("0123456789") != string::npos) {
+                    //     logger.debug("Non-numeric size part '%s' for cell: %s", size_part.c_str(), cell_name.c_str());
+                    //     return 0; // Return 0 for non-numeric strings
+                    // }
                     
-                    int result = std::stoi(size_part);
+                    double result = std::stod(size_part);
                     return result;
                 } catch (const std::exception& e) {
                     logger.debug("Exception converting size part '%s' for cell: %s - %s", size_part.c_str(), cell_name.c_str(), e.what());
-                    return 0; // Return 0 for any conversion errors
+                    return 0.0; // Return 0 for any conversion errors
                 }
             };
             
-            int size_a = get_size_multiplier(a);
-            int size_b = get_size_multiplier(b);
+            double size_a = get_size_multiplier(a);
+            double size_b = get_size_multiplier(b);
             
             // If both have the same numeric size, sort alphabetically to maintain consistent ordering
-            if (size_a == size_b) {
+            if (fabs(size_a - size_b) < 1e-6) {
                 return a < b;
             }
             
             return size_a < size_b;
         });
     }
-    
+
+        
 
     if (setting.Size != "") {
         readSize(setting.Size);
@@ -204,6 +213,8 @@ void Database::load() {
     if (setting.Verilog != "") {
         readVerilog_yy(setting.Verilog);
     }
+
+    
 
     logger.info("Finish loading rawdb");
 }
