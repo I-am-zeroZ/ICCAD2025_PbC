@@ -488,8 +488,11 @@ bool Database::writeNets(std::ofstream& ofs) {
             {
                 logger.info("pin is null in net %s", net_name.c_str());
             }
-            string pin_name = pin->name;
-            logger.info("writing pin %s", pin_name.c_str());
+            else
+            {
+                string pin_name = pin->name;
+                logger.info("writing pin %s", pin_name.c_str());
+            }
             if (pin->iopin)
             {
                 // logger.info("writing pin %s", pin_name.c_str());
