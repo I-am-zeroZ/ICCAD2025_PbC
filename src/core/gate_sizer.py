@@ -45,8 +45,11 @@ class GateSizer:
         # if not hasattr(rawdb, 'liberty_read') or not rawdb.liberty_read:
         #     raise ValueError("Liberty library not loaded. Call rawdb.load() to read cell database through Database::load() method.")
     
-    def write_cell_type_changes(self, filename: str):
-        self.rawdb.write_cell_type_changes(filename)
+    # def write_cell_type_changes(self, filename: str):
+    #     self.rawdb.write_cell_type_changes(filename)
+    
+    def write_eco_commands(self, filename : str):
+        self.rawdb.write_eco_commands(filename)
         
     def change_cell_type_by_power(self, cell_name: str, target_power: float) -> bool:
         """

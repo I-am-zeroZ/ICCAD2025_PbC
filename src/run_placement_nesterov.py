@@ -595,10 +595,6 @@ def run_placement_main_nesterov(args, logger):
             }
         )
 
-    if args.load_from_raw:
-        del gpdb, rawdb
-        del gputimer
-
     place_time = time.time() - total_start
     logger.info("GP Time: %.4f LG Time: %.4f DP Time: %.4f Total Place Time: %.4f" % (
         gp_time, lg_time, dp_time, place_time))
@@ -606,6 +602,10 @@ def run_placement_main_nesterov(args, logger):
     if args.timing_opt:
         place_metrics += (wns_early_dp, tns_early_dp, wns_late_dp, tns_late_dp)
 
-    if args.gate_sizing:
-        gate_sizer.write_cell_type_changes(os.path.join(args.result_dir, args.exp_id, args.output_dir, f"{args.design_name}.changelist"))
+    # if args.gate_sizing:
+    rawdb.write_eco_commands(os.path.join(args.result_dir, args.exp_id, args.output_dir, f"{args.design_name}.changelist"))
+    
+    if args.load_from_raw:
+        del gpdb, rawdb
+        del gputimer
     return place_metrics, route_metrics
