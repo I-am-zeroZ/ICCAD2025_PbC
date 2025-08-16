@@ -17,4 +17,4 @@ misc
 .venv/
 .nfs*
 *.spec
-thirdparty/INSTA/testcase
+thirdparty/INSTA/testcase/

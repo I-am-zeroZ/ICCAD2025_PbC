@@ -135,7 +135,14 @@ public:
     void reserveSNets(const size_t n) { snets.reserve(n); }
     SNet* addSNet(const string& name);
 
+    // Record the order in which each eco commands were applied
+    int eco_command_count = 0;
+    void writeEcoCommands(const string& filename);
+
     // Buffering API
+    //<{one or more load pin names}> <library buffer name>
+    // <new buffer cell name> <new buffered net name> <eco_id>
+    vector<std::tuple<vector<string>, string, string, string, int>> buffer_insertions;
     bool insertBuffer(
     const string& bufferName,    // Name for new buffer instance
     const string& bufferType,    // Cell type name for buffer (e.g., "BUF_X1")
@@ -145,13 +152,14 @@ public:
     int bufferY                  // Y coordinate for buffer placement
     );
     bool test_buffering();
+    // void writeBufferInsertion(const string& filename);
 
     // Gate sizing API
-    std::unordered_map<std::string, std::pair<std::string, std::string>> cell_type_changes;
+    // std::unordered_map<std::string, std::pair<std::string, std::string>> cell_type_changes;
+    std::unordered_map<std::string, std::tuple<std::string, std::string, int>> cell_type_changes; // <cell_name, <old_type, new_type, eco_id>>
     void _update_cell_type_changes(const string& cellName, const string& oldCellTypeName, const string& newCellTypeName);
     void revertCellTypeChanges(bool reset_changes);
-    void writeCellTypeChanges(const string& filename);
-    void writeBufferInsertion(const string& filename);
+    // void writeCellTypeChanges(const string& filename);
     bool changeCellType(const string& cellName, const string& newCellTypeName, bool updateMapping = true);
     bool changeCellTypeByPower(const string& cellName, float targetPower);
     vector<string> getAvailableCellSizes(const string& cellName);

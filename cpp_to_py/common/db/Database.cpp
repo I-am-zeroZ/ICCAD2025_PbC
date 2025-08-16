@@ -1441,33 +1441,69 @@ void Database::checkDRCError() {
 /***** Gate Sizing API *****/
 void Database::_update_cell_type_changes(const string& cellName, const string& oldCellTypeName, const string& newCellTypeName) {
     if (cell_type_changes.count(cellName) == 0) {
-        cell_type_changes[cellName] = {oldCellTypeName, newCellTypeName};
+        // cell_type_changes[cellName] = {oldCellTypeName, newCellTypeName};
+        cell_type_changes[cellName] = make_tuple(oldCellTypeName, newCellTypeName, eco_command_count++);
     }else {
-        cell_type_changes[cellName].second = newCellTypeName;
-    }   
+        // cell_type_changes[cellName].second = newCellTypeName;
+        std::get<1>(cell_type_changes[cellName]) = newCellTypeName;
+    }
 }
 
 void Database::revertCellTypeChanges(bool reset_changes) {
     for (const auto& [cellName, cellTypeChange] : cell_type_changes) {
-        changeCellType(cellName, cellTypeChange.first, false);
+        changeCellType(cellName, std::get<0>(cellTypeChange), false);
         if (reset_changes) {
             cell_type_changes.erase(cellName);
         }
     }
 }
 
-void Database::writeCellTypeChanges(const string& filename) {
-    std::ofstream file(filename);
+void Database::writeEcoCommands(const string& filename)
+{
+    // put the command strings together
+    vector<std::pair<int, string>> eco_commands;
     for (const auto& [cellName, cellTypeChange] : cell_type_changes) {
-        file << "size_cell " << cellName << " " << cellTypeChange.second << '\n';
+        eco_commands.emplace_back(std::get<2>(cellTypeChange), "size_cell " + cellName + " " + std::get<1>(cellTypeChange));
+    }
+
+    for (const auto& [pin_names, buf_type, buf_name, new_buf_net_name, eco_id] : buffer_insertions) {
+        string pin_names_str = "{";
+        for (auto& str : pin_names)
+        {
+            pin_names_str += str;
+            if(str != pin_names.back()) {
+                pin_names_str += " ";
+            }
+            else {
+                pin_names_str += "}";
+            }
+        }
+
+        // insert_buffer <{one or more load pin names}> <library buffer name> <new buffer cell name> <new buffered net name>
+        eco_commands.emplace_back(eco_id, "insert_buffer " + pin_names_str + " " + buf_type + " " + buf_name + " " + new_buf_net_name);
+    }
+
+    // sort eco_commands by eco_id
+    std::sort(eco_commands.begin(), eco_commands.end(), [](const auto& a, const auto& b) {
+        return a.first < b.first;
+    });
+
+    // Write eco_commands to file
+    std::ofstream file(filename);
+    for (const auto& [eco_id, command] : eco_commands) {
+        file << command << '\n';
     }
     file.close();
 }
 
-void Database::writeBufferInsertion(const string& filename)
-{
-    //TODO: changelist output for buffeing
-}
+// void Database::writeCellTypeChanges(const string& filename) {
+//     std::ofstream file(filename);
+//     for (const auto& [cellName, cellTypeChange] : cell_type_changes) {
+//         // file << "size_cell " << cellName << " " << cellTypeChange.second << '\n';
+//         file << "size_cell " << cellName << " " << std::get<1>(cellTypeChange) << '\n';
+//     }
+//     file.close();
+// }
 
 bool Database::changeCellType(const string& cellName, const string& newCellTypeName, bool updateMapping) {
     Cell* cell = getCell(cellName);
@@ -1806,6 +1842,10 @@ bool Database::insertBuffer(
         outNet->pins.push_back(sink);
     }
 
+    // 9: Record buffer insertion
+    std::tuple<vector<string>, string, string, string, int> tup = {sink_pin_names, bufferType, bufferName, outNet->name, eco_command_count++};
+    buffer_insertions.push_back(tup);
+
     return true;
 }
 
@@ -1814,8 +1854,21 @@ bool Database::test_buffering()
     string buffer_type = "BUFx12_ASAP7_75t_R";
     // randomly pick a net
     Net* net = nets[rand() % nets.size()];
+    logger.info("Selected net for buffering: %s", net->name.c_str());
+
     // randomly pick a pin from net
-    Pin* sink_pin = net->pins[rand() % net->pins.size()];
+    // make sure the pin is an input pin
+    Pin* sink_pin;
+    for (auto& pin : net->pins)
+    {
+        if (pin->type->direction() == 'i') {
+            sink_pin = pin;
+        }
+    }
+    if (!sink_pin)
+        logger.error("No suitable sink pin found for buffering");
+    else
+        logger.info("Selected sink pin for buffering: %s", sink_pin->name.c_str());
 
     // find the src pin of net
     Pin* src_pin = nullptr;
@@ -1839,6 +1892,13 @@ bool Database::test_buffering()
 
     string buffer_name = "test_buf";
 
+    logger.info("Number of nets before buffering: %zu", nets.size());
+
     // Call the insertBuffer function with the selected parameters
-    return insertBuffer(buffer_name, buffer_type, net->name, { sink_pin->name }, x, y);
+    bool success = insertBuffer(buffer_name, buffer_type, net->name, { sink_pin->name }, x, y);
+
+    // print out the number of nets after buffering
+    logger.info("Number of nets after buffering: %zu", nets.size());
+
+    return success;
 }

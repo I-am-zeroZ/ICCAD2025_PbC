@@ -164,7 +164,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("get_cell_type_name", &db::Database::getCellTypeName)
         .def("increase_cell_size", &db::Database::increaseCellSize)
         .def("decrease_cell_size", &db::Database::decreaseCellSize)
-        .def("write_cell_type_changes", &db::Database::writeCellTypeChanges)
+        // .def("write_cell_type_changes", &db::Database::writeCellTypeChanges)
+        .def("write_eco_commands", &db::Database::writeEcoCommands)
         .def("revert_cell_type_changes", &db::Database::revertCellTypeChanges);
     bindGPDatabase(m);
     m.def("load_params", &loadParams, "Parse input args to DB and return graph information");

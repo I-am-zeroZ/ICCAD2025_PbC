@@ -75,10 +75,10 @@ void Cell::ctype(CellType* t) {
          --(_type->usedCount);
          
          // Clean up existing pins
-         for (Pin* pin : _pins) {
-             delete pin;
-         }
-         _pins.clear();
+        //  for (Pin* pin : _pins) {
+        //      delete pin;
+        //  }
+        //  _pins.clear();
      }
      
      // Set new type
@@ -86,10 +86,10 @@ void Cell::ctype(CellType* t) {
      ++(_type->usedCount);
      
      // Create new pins with updated capacitance information
-     _pins.resize(_type->pins.size(), nullptr);
-     for (unsigned i = 0; i != _pins.size(); ++i) {
-         _pins[i] = new Pin(this, i);
-     }
+    //  _pins.resize(_type->pins.size(), nullptr);
+    //  for (unsigned i = 0; i != _pins.size(); ++i) {
+    //      _pins[i] = new Pin(this, i);
+    //  }
      
      logger.info("Successfully changed cell '%s' type from '%s' to '%s'", 
                 _name.c_str(), oldTypeName.c_str(), newType->name.c_str());
