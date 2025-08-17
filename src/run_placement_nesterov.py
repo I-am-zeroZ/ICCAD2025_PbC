@@ -610,10 +610,24 @@ def run_placement_main_nesterov(args, logger):
     for inst_name, _, grad in gradient_list_sorted:
         print(f"Instance: {inst_name}, Gradient: {grad}")
 
+    found_inst = None
+    found_type = None
+    found_grad = None
+
     for inst_name, _, grad in gradient_list_sorted:
         typename = rawdb.get_cell_type_name(inst_name)
         if "NAND2" in typename:
-            print(f"Instance: {inst_name}, type {typename}, Gradient: {grad}")
+            found_inst = inst_name
+            found_type = typename
+            found_grad = grad
+            break  # 一旦找到第一個就停止
+
+    if not found_inst:
+        print("No NAND2 instance found")
+    else:
+        print(f"First NAND2 found -> Instance: {found_inst}, Type: {found_type}, Gradient: {found_grad}")
+        #peter continue here!!!
+        #type switching
 
     # detail placement
     node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
