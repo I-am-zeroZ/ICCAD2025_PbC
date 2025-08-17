@@ -1,3 +1,4 @@
+from src.detail_placement import write_placement
 from thirdparty.INSTA import *
 from utils import *
 from src import *
@@ -536,12 +537,13 @@ def run_placement_main_nesterov(args, logger):
                 # compute the time spent on gpdb and data refreshment
                 start_time = time.time()
                 data = buffer_inserter.refresh_gpdb_data(args, logger, device)
-                refresh_time = time.time() - start_time
-                logger.info(f"Time spent on gpdb and data refreshment: {refresh_time:.4f} seconds")
                 
                 # Regenerate dependent structures
                 get_init_density_map(rawdb, gpdb, data, args, logger)
                 data.init_filler()
+                
+                refresh_time = time.time() - start_time
+                logger.info(f"Time spent on gpdb and data refreshment: {refresh_time:.4f} seconds")
             
             logger.info("Pre-GP buffer insertion completed")
             
@@ -569,7 +571,7 @@ def run_placement_main_nesterov(args, logger):
             logger.info("early WNS/TNS: %.4f/%.4f (ns) | late WNS/TNS: %.4f/%.4f (ns)" % (wns_early, tns_early, wns_late, tns_late))
             return wns_early, tns_early, wns_late, tns_late
         if args.gate_sizing:
-            data.gate_sizer = GateSizer(rawdb, gpdb, gputimer)
+            data.gate_sizer = GateSizer(rawdb, gpdb, data, gputimer)
             logger.info("Gate sizing is enabled, using GateSizer for gate sizing")
             gate_sizer = data.gate_sizer
             
@@ -640,6 +642,11 @@ def run_placement_main_nesterov(args, logger):
         newtype_name = "NAND2xp33_ASAP7_75t_L"
         
         rawdb.change_cell_type(found_inst, newtype_name, True)
+        gate_sizer.commit_timing_updates()
+        data = gate_sizer.refresh_gpdb_data(args, logger, device)
+        get_init_density_map(rawdb, gpdb, data, args, logger)
+        data.init_filler()
+        
 
     # detail placement
     node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(

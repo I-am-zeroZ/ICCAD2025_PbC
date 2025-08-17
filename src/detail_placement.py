@@ -807,7 +807,7 @@ def detail_placement_main(node_pos, gpdb, rawdb, ps, data: PlaceData, args, logg
         args.write_global_placement = True
         assert args.write_placement and args.load_from_raw
     if args.write_global_placement and args.write_placement and args.load_from_raw:
-        gp_prefix = write_placement(node_pos, gpdb, "gp", data, args, logger)
+        gp_prefix = write_placement(node_pos, gpdb, "gp", data, args, logger, inplace_changes=args.gate_sizing_inplace_changes)
         gp_out_file = gp_prefix + post_fix
 
     args.write_global_placement = False # we won't write GP solution anymore

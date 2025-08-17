@@ -7,6 +7,8 @@ with the global placement flow and timing optimization.
 
 import logging
 from typing import List, Optional, Dict, Tuple
+from src.database import PlaceData
+import torch
 
 
 class GateSizer:
@@ -26,7 +28,7 @@ class GateSizer:
             gate_sizer.commit_timing_updates()
     """
     
-    def __init__(self, rawdb, gpdb, gputimer=None):
+    def __init__(self, rawdb, gpdb, data, gputimer=None):
         """
         Initialize the gate sizer.
         
@@ -39,6 +41,7 @@ class GateSizer:
         self.gpdb = gpdb
         self.gputimer = gputimer
         self.logger = logging.getLogger(__name__)
+        self.data = data
         
         # Check if liberty library is loaded through the Database::load() method
         # The cell database should be loaded via rawdb.load() which calls CellLib::read()
@@ -47,6 +50,26 @@ class GateSizer:
     
     # def write_cell_type_changes(self, filename: str):
     #     self.rawdb.write_cell_type_changes(filename)
+    
+    def refresh_gpdb_data(self, args, logger, device):
+        # reset gpdb
+        self.gpdb.reset()
+        logger.info("GPDB reset completed")
+        # self.gpdb.setup()
+        self.gpdb.update()
+        logger.info("GPDB setup completed")
+        
+        # Create new data...
+        new_design_info = self.data.update_design_info(self.gpdb)
+        
+        # Free old data memory
+        del self.data
+        torch.cuda.empty_cache()
+        
+        self.data = PlaceData(args, logger, **new_design_info)
+        self.data = self.data.to(device)
+        self.data = self.data.preprocess()
+        return self.data  # Return the new data object
     
     def write_eco_commands(self, filename : str):
         self.rawdb.write_eco_commands(filename)
