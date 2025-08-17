@@ -6,6 +6,7 @@ if [ $# -ne 4 ]; then
     exit 1
 fi
 
+FILE_DIR=$(dirname $(readlink -f $0))
 DESIGN_NAME=$1
 DESIGN_PATH=testcases/$DESIGN_NAME
 WL_WEIGHT=$2
@@ -14,12 +15,14 @@ TIMING_WEIGHT=$4
 
 DIR="data/raw/${DATASET}/${DESIGN_NAME}"
 
-# Copy to desired location
-# if DIR exists, remove it
+# Create a symlink to the design path, if the symlink already exists, remove it
+if [ -L "$DIR" ]; then
+    rm -f $DIR
+fi
 if [ -d "$DIR" ]; then
     rm -rf $DIR
 fi
-cp -r $DESIGN_PATH $DIR
+ln -s $FILE_DIR/$DESIGN_PATH $DIR 
 
 EXP_ID=${DESIGN_NAME}_eval
 # Run ASAP7
