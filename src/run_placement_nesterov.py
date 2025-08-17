@@ -595,27 +595,36 @@ def run_placement_main_nesterov(args, logger):
     with open('INSTA_grads.log', 'w') as f:
         from contextlib import redirect_stdout
         with redirect_stdout(f):
-            print("Stage gradients:")
+            # print("Stage gradients:")
+            logger.info("Stage gradients:")
             for stage, grad in insta.outPinName_2_stageGrad.items():
-                print(f"Stage: {stage}, Gradient: {grad}")
-            print("\n")
+                # print(f"Stage: {stage}, Gradient: {grad}")
+                logger.info(f"Stage: {stage}, Gradient: {grad}")
+            # print("\n")
+            logger.info("\n")
 
     gradient_list = []
-    for inst_name, grad in insta.netArc_2_riseFallGrads.items():
-        gradient_list.append((inst_name, sum(grad), grad))
+    for inst_name, grad in insta.outPinName_2_stageGrad.items():
+        gradient_list.append((inst_name, grad))
 
     gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1])
 
     # 檢查輸出
-    for inst_name, _, grad in gradient_list_sorted:
-        print(f"Instance: {inst_name}, Gradient: {grad}")
+    for inst_name, grad in gradient_list_sorted:
+        # print(f"Instance: {inst_name}, Gradient: {grad}")
+        logger.info(f"Instance: {inst_name}, Gradient: {grad}")
 
     found_inst = None
     found_type = None
     found_grad = None
 
-    for inst_name, _, grad in gradient_list_sorted:
+    inst_name = None
+    for pin_name, grad in gradient_list_sorted:
+        inst_name = pin_name.split('/')[0]
+        # logger.info("inst_name %s", inst_name)
         typename = rawdb.get_cell_type_name(inst_name)
+        # print type name
+        # logger.info(f"Type: {typename}")
         if "NAND2" in typename:
             found_inst = inst_name
             found_type = typename
@@ -623,11 +632,14 @@ def run_placement_main_nesterov(args, logger):
             break  # 一旦找到第一個就停止
 
     if not found_inst:
-        print("No NAND2 instance found")
+        logger.info("No NAND2 instance found")
     else:
-        print(f"First NAND2 found -> Instance: {found_inst}, Type: {found_type}, Gradient: {found_grad}")
-        #peter continue here!!!
+        logger.info(f"First NAND2 found -> Instance: {found_inst}, Type: {found_type}, Gradient: {found_grad}")
         #type switching
+        # input the cell type name
+        newtype_name = "NAND2xp33_ASAP7_75t_L"
+        
+        rawdb.change_cell_type(found_inst, newtype_name, True)
 
     # detail placement
     node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
