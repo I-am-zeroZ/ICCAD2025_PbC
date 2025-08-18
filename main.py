@@ -53,6 +53,8 @@ def get_option():
     parser.add_argument('--enable_skip_update', type=str2bool, default=True, help='enable skip update')
     parser.add_argument('--enable_sample_force', type=str2bool, default=True, help='enable sample force')
     parser.add_argument("--mixed_size", type=str2bool, default=False, help="enable mixed size placement")
+    # Incremental placement params
+    parser.add_argument('--init_method', type=str, choices=["randn_center", "randn_center_lxly", "incremental"], default="randn_center", help='initialization method')
 
     # global routing params
     parser.add_argument('--use_cell_inflate', type=str2bool, default=False, help='use cell inflation')

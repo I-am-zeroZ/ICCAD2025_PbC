@@ -28,7 +28,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
 
     device = data.device
     mov_lhs, mov_rhs = data.movable_index
-    mov_node_pos, mov_node_size, expand_ratio = data.get_mov_node_info()
+    mov_node_pos, mov_node_size, expand_ratio = data.get_mov_node_info(args.init_method)
     mov_node_pos = mov_node_pos.requires_grad_(True)
 
     trunc_node_pos_fn = get_trunc_node_pos_fn(mov_node_size, data)
@@ -141,9 +141,9 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
     for iteration in range(args.inner_iter):
         # optimizer.zero_grad() # zero grad inside obj_and_grad_fn
         obj = optimizer.step(obj_and_grad_fn)
-        hpwl, overflow = evaluator_fn(mov_node_pos)
+        hpwl, overflow, displacement = evaluator_fn(mov_node_pos)
         # update parameters
-        ps.step(hpwl, overflow, mov_node_pos, data)
+        ps.step(hpwl, overflow, displacement, mov_node_pos, data)
 
         # Perform timing-opt.
         if args.timing_opt and iteration > args.timing_start_iter and iteration % args.timing_freq == 0:
@@ -181,12 +181,12 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
             node_pos = mov_node_pos[mov_lhs:mov_rhs]
             node_pos = torch.cat([node_pos, data.node_pos[mov_rhs:]], dim=0)
             # Evaluate the mixed placement solution
-            hpwl, overflow = evaluate_placement(node_pos, init_density_map, ps, data, args)
-            hpwl, overflow = hpwl.item(), overflow.item()
+            hpwl, overflow, displacement = evaluate_placement(node_pos, init_density_map, ps, data, args)
+            hpwl, overflow, displacement = hpwl.item(), overflow.item(), displacement.item()
             if args.draw_placement:
                 info = ("%d_mixed_gp" % (iteration + 1), hpwl, data.design_name)
                 draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args)
-            logger.info("After Mixed-GP, best solution eval, exact HPWL: %.6E exact Overflow: %.4f" % (hpwl, overflow))
+            logger.info("After Mixed-GP, best solution eval, exact HPWL: %.6E exact, Overflow: %.4f exact, Displacement: %.4f" % (hpwl, overflow, displacement))
             # Run macro legalization to change node_pos inplace
             macro_legalization_main(node_pos, data, args, logger)
             if args.draw_placement:
@@ -197,7 +197,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
             # Prepare for std cell placement
             init_density_map = get_init_density_map(rawdb, gpdb, data, args, logger, ps=ps)
             data.__total_mov_area_without_filler__ = torch.sum(data.node_area[mov_lhs:mov_rhs][torch.logical_not(data.is_mov_macro[mov_lhs:mov_rhs])]).item()
-            mov_node_pos, mov_node_size, expand_ratio = data.get_mov_node_info(init_method="randn_center")
+            mov_node_pos, mov_node_size, expand_ratio = data.get_mov_node_info(init_method=args.init_method)
             mov_macros_idx = data.is_mov_macro[mov_lhs:mov_rhs]
             mov_node_pos[mov_lhs:mov_rhs][mov_macros_idx] = data.node_pos[mov_lhs:mov_rhs][mov_macros_idx]
             mov_node_pos = mov_node_pos.requires_grad_(True)
@@ -331,12 +331,13 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
         if iteration % args.log_freq == 0 or iteration == args.inner_iter - 1 or log_info:
             log_info = False
             log_str = (
-                "iter: %d | masked_hpwl: %.2E overflow: %.4f obj: %.4E "
+                "iter: %d | masked_hpwl: %.2E overflow: %.4f displacement: %.4f obj: %.4E "
                 "density_weight: %.4E wa_coeff: %.4E"
                 % (
                     iteration,
                     hpwl,
                     overflow,
+                    displacement,
                     obj,
                     ps.density_weight,
                     ps.wa_coeff,
@@ -410,12 +411,12 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
     )
 
     # Eval
-    hpwl, overflow = evaluate_placement(node_pos, init_density_map, ps, data, args)
-    hpwl, overflow = hpwl.item(), overflow.item()
+    hpwl, overflow, displacement = evaluate_placement(node_pos, init_density_map, ps, data, args)
+    hpwl, overflow, displacement = hpwl.item(), overflow.item(), displacement.item()
     info = ("%d_gp" % (iteration + 1), hpwl, data.design_name)
     if args.draw_placement:
         draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args)
-    logger.info("After GP, best solution eval, exact HPWL: %.6E exact Overflow: %.4f" % (hpwl, overflow))
+    logger.info("After GP, best solution eval, exact HPWL: %.6E exact, Overflow: %.4f exact, Displacement: %.4f" % (hpwl, overflow, displacement))
     ps.visualize(args, logger)
     if args.timing_opt and args.draw_placement:
         gputimer.visualize(args)
