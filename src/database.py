@@ -887,6 +887,8 @@ class PlaceData(object):
         mov_node_pos = self.node_pos[mov_lhs:mov_rhs, ...].clone()
         mov_node_size = self.node_size[mov_lhs:mov_rhs, ...].clone()
 
+        if self.ori_node_pos is None:
+            self.ori_node_pos = self.node_pos.clone()
         if init_method == "randn_center":
             scale = (self.die_ur - self.die_ll) * 0.001
             loc = (self.die_ur + self.die_ll) * 0.5
@@ -899,8 +901,6 @@ class PlaceData(object):
             loc = (self.die_ur + self.die_ll) * 0.5
             mov_node_pos = torch.randn_like(mov_node_pos) * scale + loc + mov_node_size / 2
         elif init_method == "incremental":
-            if self.ori_node_pos is None:
-                self.ori_node_pos = self.node_pos.clone()
             mov_node_pos = self.ori_node_pos[mov_lhs:mov_rhs, ...].clone()
             mov_node_size = self.node_size[mov_lhs:mov_rhs, ...].clone()
         else:
