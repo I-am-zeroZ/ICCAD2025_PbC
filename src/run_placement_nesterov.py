@@ -146,7 +146,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
         ps.step(hpwl, overflow, mov_node_pos, data)
 
         # Perform timing-opt.
-        if args.timing_opt and iteration > args.timing_start_iter and iteration % 1 == 0:
+        if args.timing_opt and iteration > args.timing_start_iter and iteration % args.timing_freq == 0:
             ps.enable_timing = True
             node_pos = torch.cat([mov_node_pos[mov_lhs:mov_rhs].clone(), data.node_pos[mov_rhs:]], dim=0)
             
