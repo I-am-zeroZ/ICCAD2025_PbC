@@ -107,6 +107,7 @@ class ParamScheduler:
         self.density_weight_start = args.density_weight
         self.density_weight = args.density_weight
         self.density_weight_coef = args.density_weight_coef
+        self.displacement_weight = args.displacement_weight
         self.wa_coeff = args.wa_coeff
         self.base_gamma = args.wa_coeff * torch.sum(data.unit_len).item()
         self.wa_coeff_start = 10 * self.base_gamma

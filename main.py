@@ -40,6 +40,7 @@ def get_option():
     parser.add_argument('--wa_coeff', type=float, default=4.0, help='wa coeff')
     parser.add_argument('--num_bin_x', type=int, default=512, help='#binX for density function')
     parser.add_argument('--num_bin_y', type=int, default=512, help='#binY for density function')
+    parser.add_argument('--displacement_weight', type=float, default=1.0, help='the weight of displacement loss')
     parser.add_argument('--density_weight', type=float, default=8e-5, help='the weight of density loss')
     parser.add_argument('--density_weight_coef', type=float, default=1.05, help='the ratio of density_weight')
     parser.add_argument('--target_density', type=float, default=1.0, help='placement target density')

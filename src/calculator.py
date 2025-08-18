@@ -85,9 +85,20 @@ def calc_obj_and_grad(
 
         if ps.zero_macro_grad:
             mov_node_pos.grad[mov_lhs:mov_rhs].masked_fill_(data.is_mov_macro[mov_lhs:mov_rhs].unsqueeze(1), 0)
+            
+        # incremental displacement cost
+        displacement = torch.norm(abs(mov_node_pos - data.ori_mov_node_pos))
+        # x_new > x_original => gradient = 1
+        # x_new < x_original => gradient = -1
+        def piecewise_grad(x_new, x_original):
+            grad = torch.zeros_like(x_new)
+            grad[x_new > x_original] = 1
+            grad[x_new < x_original] = -1
+            return grad
+        mov_node_pos.grad[mov_lhs:mov_rhs] += piecewise_grad(mov_node_pos[mov_lhs:mov_rhs], data.ori_mov_node_pos[mov_lhs:mov_rhs])
 
         grad = apply_precond(mov_node_pos, ps, args)
-        loss = wl_loss + ps.density_weight * density_loss
+        loss = wl_loss + ps.density_weight * density_loss + ps.displacement_weight * displacement
 
     return loss, grad
 
