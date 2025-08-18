@@ -8,6 +8,7 @@ with the global placement flow and timing optimization.
 import logging
 from typing import List, Optional, Dict, Tuple
 from src.database import PlaceData
+from src.initializer import get_init_density_map
 import torch
 
 
@@ -69,6 +70,11 @@ class GateSizer:
         self.data = PlaceData(args, logger, **new_design_info)
         self.data = self.data.to(device)
         self.data = self.data.preprocess()
+        
+        # Regenerate dependent structures
+        get_init_density_map(self.rawdb, self.gpdb, self.data, args, logger)
+        self.data.init_filler()
+
         return self.data  # Return the new data object
     
     def write_eco_commands(self, filename : str):

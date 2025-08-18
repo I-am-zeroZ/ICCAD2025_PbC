@@ -181,6 +181,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
                 #     cell_name = data.node_id2node_name[cell_id]
                 #     gate_sizer.increase_cell_size(cell_name)
                 gate_sizer.commit_timing_updates()
+                gate_sizer.refresh_gpdb_data(args, logger, device)
                 gputimer.update_timing(node_pos)
                 print(f"After commit, WNS: {gputimer.report_timing_slack()[2]}")
 
@@ -514,22 +515,6 @@ def run_placement_main_nesterov(args, logger):
             if buffer_count > 0:
                 logger.info(f"Successfully inserted {buffer_count} buffers")
                 
-                # Reset and rebuild database structures after buffer insertion
-                # gpdb.reset()
-                # gpdb.setup()
-                
-                # Get new design info from updated gpdb
-                # new_design_info = data.update_design_info(gpdb)
-                
-                # Free old data memory
-                # del data
-                # torch.cuda.empty_cache()
-                
-                # Create updated PlaceData
-                # data = PlaceData(args, logger, **new_design_info)
-                # data = data.to(device)
-                # data = data.preprocess()
-                
                 # Your buffer insertion logic here
                 buffer_inserter.test_buffering()
                 logger.info("Buffer insertion test completed successfully")
@@ -538,9 +523,9 @@ def run_placement_main_nesterov(args, logger):
                 start_time = time.time()
                 data = buffer_inserter.refresh_gpdb_data(args, logger, device)
                 
-                # Regenerate dependent structures
-                get_init_density_map(rawdb, gpdb, data, args, logger)
-                data.init_filler()
+                # # Regenerate dependent structures
+                # get_init_density_map(rawdb, gpdb, data, args, logger)
+                # data.init_filler()
                 
                 refresh_time = time.time() - start_time
                 logger.info(f"Time spent on gpdb and data refreshment: {refresh_time:.4f} seconds")
@@ -594,16 +579,16 @@ def run_placement_main_nesterov(args, logger):
     (-insta.tns).backward()
     insta.do_extract_arc_grads()
     # dump the gradients into the log file
-    with open('INSTA_grads.log', 'w') as f:
-        from contextlib import redirect_stdout
-        with redirect_stdout(f):
-            # print("Stage gradients:")
-            logger.info("Stage gradients:")
-            for stage, grad in insta.outPinName_2_stageGrad.items():
-                # print(f"Stage: {stage}, Gradient: {grad}")
-                logger.info(f"Stage: {stage}, Gradient: {grad}")
-            # print("\n")
-            logger.info("\n")
+    # with open('INSTA_grads.log', 'w') as f:
+    #     from contextlib import redirect_stdout
+    #     with redirect_stdout(f):
+    #         # print("Stage gradients:")
+    #         logger.info("Stage gradients:")
+    #         for stage, grad in insta.outPinName_2_stageGrad.items():
+    #             # print(f"Stage: {stage}, Gradient: {grad}")
+    #             logger.info(f"Stage: {stage}, Gradient: {grad}")
+    #         # print("\n")
+    #         logger.info("\n")
 
     gradient_list = []
     for inst_name, grad in insta.outPinName_2_stageGrad.items():
@@ -612,9 +597,9 @@ def run_placement_main_nesterov(args, logger):
     gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1])
 
     # 檢查輸出
-    for inst_name, grad in gradient_list_sorted:
-        # print(f"Instance: {inst_name}, Gradient: {grad}")
-        logger.info(f"Instance: {inst_name}, Gradient: {grad}")
+    # for inst_name, grad in gradient_list_sorted:
+    #     # print(f"Instance: {inst_name}, Gradient: {grad}")
+    #     logger.info(f"Instance: {inst_name}, Gradient: {grad}")
 
     found_inst = None
     found_type = None
@@ -644,9 +629,8 @@ def run_placement_main_nesterov(args, logger):
         rawdb.change_cell_type(found_inst, newtype_name, True)
         gate_sizer.commit_timing_updates()
         data = gate_sizer.refresh_gpdb_data(args, logger, device)
-        get_init_density_map(rawdb, gpdb, data, args, logger)
-        data.init_filler()
-        
+        # get_init_density_map(rawdb, gpdb, data, args, logger)
+        # data.init_filler()  
 
     # detail placement
     node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(

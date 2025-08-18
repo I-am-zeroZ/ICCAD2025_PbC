@@ -1,5 +1,6 @@
 import logging
 from typing import List, Tuple, Dict, Optional
+from src.initializer import get_init_density_map
 import torch
 from src.database import *
 from utils import *
@@ -76,6 +77,11 @@ class BufferInsertion:
         self.data = PlaceData(args, logger, **new_design_info)
         self.data = self.data.to(device)
         self.data = self.data.preprocess()
+        
+        # Regenerate dependent structures
+        get_init_density_map(self.rawdb, self.gpdb, self.data, args, logger)
+        self.data.init_filler()
+        
         return self.data  # Return the new data object
     
     def test_buffering(self):

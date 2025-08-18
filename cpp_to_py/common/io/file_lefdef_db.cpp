@@ -460,7 +460,7 @@ bool Database::writeComponents(std::ofstream& ofs, bool inplace_changes) {
 
 bool Database::writeNets(std::ofstream& ofs) {
     int nNets = nets.size();
-    logger.info("writing %d nets", nNets);
+    // logger.info("writing %d nets", nNets);
 
     ofs << "NETS " << nNets << " ;" << std::endl;
     for (int i = 0; i < nNets; i++) {
@@ -469,7 +469,7 @@ bool Database::writeNets(std::ofstream& ofs) {
 
         oss << "   - " << expand_name(net->name) << " \n";
         string net_name = net->name;
-        logger.info("writing net %s", net_name.c_str());
+        // logger.info("writing net %s", net_name.c_str());
 
         // for (Pin* pin : net->pins) 
         // {
@@ -484,15 +484,15 @@ bool Database::writeNets(std::ofstream& ofs) {
         // }
 
         for (Pin* pin : net->pins) {
-            if(!pin)
-            {
-                logger.info("pin is null in net %s", net_name.c_str());
-            }
-            else
-            {
-                string pin_name = pin->name;
-                logger.info("writing pin %s", pin_name.c_str());
-            }
+            // if(!pin)
+            // {
+            //     logger.info("pin is null in net %s", net_name.c_str());
+            // }
+            // else
+            // {
+            //     string pin_name = pin->name;
+            //     logger.info("writing pin %s", pin_name.c_str());
+            // }
             if (pin->iopin)
             {
                 // logger.info("writing pin %s", pin_name.c_str());
@@ -518,7 +518,7 @@ bool Database::writeNets(std::ofstream& ofs) {
     }
 
     ofs << "END NETS\n\n";
-    logger.info("finished writing nets");
+    // logger.info("finished writing nets");
     return true;
 }
 

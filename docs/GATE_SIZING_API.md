@@ -29,13 +29,14 @@ The main interface for gate sizing operations.
 #### Constructor
 
 ```python
-gate_sizer = GateSizer(rawdb, gpdb, gputimer=None)
+gate_sizer = GateSizer(rawdb, gpdb, data, gputimer=None)
 ```
 
 **Parameters:**
 - `rawdb`: Raw database containing cell and net information
-- `gpdb`: GPU database for placement operations
+- `gpdb`: Acts as a bridge between `rawdb` and `data`
 - `gputimer`: GPU timer for timing analysis (optional)
+- `data`: GPU database for placement operations
 
 #### Methods
 
@@ -164,6 +165,27 @@ Writes cell type changes to a file.
 
 **Parameters:**
 - `filename`: Output file name
+
+##### `refresh_gpdb_data(self, args, logger, device)`
+
+Refresh gpdb and data after the sizing operation has been performed on rawdb.
+
+**Note**: Must be called whenever a celltype change is applied to ensure the correctness of legalization result.
+
+**Parameters:**
+- `args`: Arguments from `main.py`.
+- logger: For printing messages onto the log file.
+- device: The device where `data` is passed.
+
+**Returns:**
+- The updated `self.data`. The PlaceData object it points to has been reconstructed and dispatched to `device`, so it **must be assigned to the `data` pointer in the main program to avoid use-after-free**.
+
+** Example: **
+```python
+rawdb.change_cell_type(found_inst, newtype_name, True)
+gate_sizer.commit_timing_updates()
+data = gate_sizer.refresh_gpdb_data(args, logger, device)
+```
 
 ### C++ Integration
 
