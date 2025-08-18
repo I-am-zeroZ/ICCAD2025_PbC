@@ -91,23 +91,39 @@ def calc_obj_and_grad(
         # incremental displacement cost
         displacement = torch.norm(abs(mov_node_pos[mov_lhs:mov_rhs] - data.ori_mov_node_pos[mov_lhs:mov_rhs]))
         # logger.info(f"Displacement in calc_obj_&_grad: {displacement.item()}")
-        # x_new > x_original => gradient = 1
-        # x_new < x_original => gradient = -1
-        def piecewise_grad(x_new, x_original):
-            grad = torch.zeros_like(x_new)
-            grad[x_new > x_original] = 1
-            grad[x_new < x_original] = -1
+        
+        # Weighted displacement gradient
+        # original formulation:
+        # grad = torch.zeros_like(x_new)
+        # grad[x_new > x_original] = 1
+        # grad[x_new < x_original] = -1
+        def weighted_displacement_grad(x_new, x_original, gamma):
+            # Compute displacement delta
+            delta = x_new - x_original
+            
+            # For each coordinate dimension, apply weighted average formulation
+            # This creates a smooth approximation of the sign function
+            inv_gamma = 1.0 / gamma
+            
+            # Use numerically stable computation to avoid overflow
+            # Instead of computing exp(x) and exp(-x) directly, use tanh which is more stable
+            # tanh(x) = (exp(x) - exp(-x)) / (exp(x) + exp(-x))
+            # This is equivalent to our original formulation but numerically stable
+            scaled_delta = delta * inv_gamma
+            
+            # Clamp the input to tanh to prevent extreme values
+            # tanh saturates at ±1 for large inputs, so clamping at ±10 is safe
+            clamped_delta = torch.clamp(scaled_delta, min=-10.0, max=10.0)
+            
+            # Use torch.tanh for numerical stability
+            grad = torch.tanh(clamped_delta)
             return grad
-        dis_grad= piecewise_grad(mov_node_pos[mov_lhs:mov_rhs], data.ori_mov_node_pos[mov_lhs:mov_rhs])
-        # logger.info(f"Displacement gradient in calc_obj_&_grad: {dis_grad.norm().item()}")
-        # compare the dimension of grads
-        # if dis_grad.dim() != mov_node_pos.grad[mov_lhs:mov_rhs].dim():
-        # logger.info(f"Gradient dimension: {dis_grad.shape} vs {mov_node_pos.grad[mov_lhs:mov_rhs].shape}")
-        # check if any of the element in dis_grad is nan
-        # if torch.isnan(dis_grad).any():
-        #     logger.warning(f"dis_grad contains NaN values: {dis_grad[torch.isnan(dis_grad)]}")
-
+            
+        dis_grad = weighted_displacement_grad(mov_node_pos[mov_lhs:mov_rhs], 
+                                                      data.ori_mov_node_pos[mov_lhs:mov_rhs], 
+                                                      args.displacement_weight_gamma)
         mov_node_pos.grad[mov_lhs:mov_rhs] += dis_grad * ps.displacement_weight
+
         grad = apply_precond(mov_node_pos, ps, args)
         loss = wl_loss + ps.density_weight * density_loss + ps.displacement_weight * displacement
 
