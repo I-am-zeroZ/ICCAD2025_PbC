@@ -12,17 +12,19 @@ def get_trunc_node_pos_fn(mov_node_size, data):
 
 def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args, logger, params, gputimer=None):
     init_density_map = data.init_density_map
+    node_pos, iteration = data.node_pos, 0
+    hpwl, overflow, _ = evaluate_placement(node_pos, init_density_map, ps, data, args, cal_displacement=False)
+    hpwl, overflow = hpwl.item(), overflow.item()
+    info = ("_init", hpwl, data.design_name)
+    if args.draw_placement:
+        logger.info("Plotting input solution...")
+        draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args)
+    logger.info("Input solution, exact HPWL: %.6E exact Overflow: %.4f" % (hpwl, overflow))
+    
     if not args.global_placement:
         logger.info("Global placement is switched off. Please make sure the input "
                     "placement solution is already placed globally.")
-        node_pos, iteration = data.node_pos, 0
-        hpwl, overflow = evaluate_placement(node_pos, init_density_map, ps, data, args)
-        hpwl, overflow = hpwl.item(), overflow.item()
-        info = ("%d_gp" % (iteration + 1), hpwl, data.design_name)
-        if args.draw_placement:
-            logger.info("Plotting input solution...")
-            draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args)
-        logger.info("Input solution, exact HPWL: %.6E exact Overflow: %.4f" % (hpwl, overflow))
+        
         gp_hpwl, overflow, gp_time, gp_per_iter = hpwl, overflow, 0, -1
         return node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter
 
@@ -71,6 +73,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
     obj_and_grad_fn = partial(
         calc_obj_and_grad,
         constraint_fn=trunc_node_pos_fn,
+        logger = logger,
         route_fn=calc_route_force,
         mov_node_size=mov_node_size,
         expand_ratio=expand_ratio,

@@ -1,4 +1,5 @@
 import torch
+from utils import *
 from .param_scheduler import ParamScheduler
 from .core import merged_wl_loss_grad, merged_wl_loss_grad_timing
 
@@ -11,6 +12,7 @@ def apply_precond(mov_node_pos: torch.Tensor, ps: ParamScheduler, args):
 
 def calc_obj_and_grad(
     mov_node_pos,
+    logger=None,
     constraint_fn=None,
     route_fn=None,
     mov_node_size=None,
@@ -87,7 +89,8 @@ def calc_obj_and_grad(
             mov_node_pos.grad[mov_lhs:mov_rhs].masked_fill_(data.is_mov_macro[mov_lhs:mov_rhs].unsqueeze(1), 0)
             
         # incremental displacement cost
-        displacement = torch.norm(abs(mov_node_pos - data.ori_mov_node_pos))
+        displacement = torch.norm(abs(mov_node_pos[mov_lhs:mov_rhs] - data.ori_mov_node_pos[mov_lhs:mov_rhs]))
+        # logger.info(f"Displacement in calc_obj_&_grad: {displacement.item()}")
         # x_new > x_original => gradient = 1
         # x_new < x_original => gradient = -1
         def piecewise_grad(x_new, x_original):
@@ -95,8 +98,16 @@ def calc_obj_and_grad(
             grad[x_new > x_original] = 1
             grad[x_new < x_original] = -1
             return grad
-        mov_node_pos.grad[mov_lhs:mov_rhs] += piecewise_grad(mov_node_pos[mov_lhs:mov_rhs], data.ori_mov_node_pos[mov_lhs:mov_rhs])
+        dis_grad= piecewise_grad(mov_node_pos[mov_lhs:mov_rhs], data.ori_mov_node_pos[mov_lhs:mov_rhs])
+        # logger.info(f"Displacement gradient in calc_obj_&_grad: {dis_grad.norm().item()}")
+        # compare the dimension of grads
+        # if dis_grad.dim() != mov_node_pos.grad[mov_lhs:mov_rhs].dim():
+        # logger.info(f"Gradient dimension: {dis_grad.shape} vs {mov_node_pos.grad[mov_lhs:mov_rhs].shape}")
+        # check if any of the element in dis_grad is nan
+        # if torch.isnan(dis_grad).any():
+        #     logger.warning(f"dis_grad contains NaN values: {dis_grad[torch.isnan(dis_grad)]}")
 
+        mov_node_pos.grad[mov_lhs:mov_rhs] += dis_grad * ps.displacement_weight
         grad = apply_precond(mov_node_pos, ps, args)
         loss = wl_loss + ps.density_weight * density_loss + ps.displacement_weight * displacement
 

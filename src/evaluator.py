@@ -49,13 +49,16 @@ def get_obj_overflow(node_pos, init_density_map, ps, data: PlaceData, args):
         overflow = overflow_sum / data.total_mov_area_without_filler
     return overflow
 
-def evaluate_placement(node_pos, init_density_map, ps, data: PlaceData, args):
+def evaluate_placement(node_pos, init_density_map, ps, data: PlaceData, args, cal_displacement = True):
     # NOTE: since some nets are masked in global placement, hpwl may 
     # underestimate, this function return the exact value of hpwl
     # Original overflow calculation uses the clamp node size (expand ratio), 
     # this function uses the exact node size to evaluate the overflow
+    
     hpwl = get_obj_hpwl(node_pos, data, args)
     overflow = get_obj_overflow(node_pos, init_density_map, ps, data, args)
+    if not cal_displacement or not args.global_placement:
+        return hpwl, overflow, 0
     displacement = torch.norm(abs(node_pos - data.ori_node_pos))
     return hpwl, overflow, displacement
 

@@ -782,7 +782,9 @@ def default_detail_placement(node_pos, gpdb, rawdb, ps, data: PlaceData, args, l
     ))
     # Evaluate
     dp_hpwl = get_obj_hpwl(node_pos, data, args).item()
-    dp_displacement = torch.norm(abs(node_pos - data.ori_node_pos))
+    dp_displacement = 0
+    if args.global_placement:
+        dp_displacement = torch.norm(abs(node_pos - data.ori_node_pos))
     info = ("%d_dp" % (ps.iter + 1), dp_hpwl, data.design_name)
     if args.draw_placement:
         draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args)
