@@ -84,6 +84,7 @@ class PlaceData(object):
         self.die_ur = None
         self.die_ll = None
 
+        self.ori_node_pos = None
         self.node_pos = node_pos
         self.node_lpos = node_lpos
         self.node_size = node_size
@@ -898,7 +899,9 @@ class PlaceData(object):
             loc = (self.die_ur + self.die_ll) * 0.5
             mov_node_pos = torch.randn_like(mov_node_pos) * scale + loc + mov_node_size / 2
         elif init_method == "incremental":
-            mov_node_pos = self.node_pos[mov_lhs:mov_rhs, ...].clone()
+            if self.ori_node_pos is None:
+                self.ori_node_pos = self.node_pos.clone()
+            mov_node_pos = self.ori_node_pos[mov_lhs:mov_rhs, ...].clone()
             mov_node_size = self.node_size[mov_lhs:mov_rhs, ...].clone()
         else:
             raise ValueError(f"Invalid initialization method: {init_method}")

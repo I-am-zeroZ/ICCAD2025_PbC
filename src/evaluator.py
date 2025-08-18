@@ -56,7 +56,7 @@ def evaluate_placement(node_pos, init_density_map, ps, data: PlaceData, args):
     # this function uses the exact node size to evaluate the overflow
     hpwl = get_obj_hpwl(node_pos, data, args)
     overflow = get_obj_overflow(node_pos, init_density_map, ps, data, args)
-    displacement = torch.norm(abs(node_pos - data.node_pos))
+    displacement = torch.norm(abs(node_pos - data.ori_node_pos))
     return hpwl, overflow, displacement
 
 def fast_evaluator(
