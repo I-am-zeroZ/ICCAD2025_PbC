@@ -421,12 +421,12 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     for i in range(max_num_iter):
         if not lg_rawdb.check(get_ori_scale_factor(data)):
             logger.error("Check failed in Abacus Legalization")
-            logger.info("Start running Greedy Legalization for final refinement (iter %d/%d)..." % (i, max_num_iter))
+            logger.info("Start running Greedy Legalization for final refinement (iter %d/%d)..." % (i+1, max_num_iter))
             gpudp.greedyLegalization(lg_rawdb, num_bins_x, num_bins_y, True)
             logger.info("Start checking...")
             if not lg_rawdb.check(get_ori_scale_factor(data)):
                 logger.error("Check failed in Greedy Legalization.")
-                logger.info("Start running Abacus Legalization for final refinement (iter %d/%d)..." % (i, max_num_iter))
+                logger.info("Start running Abacus Legalization for final refinement (iter %d/%d)..." % (i+1, max_num_iter))
                 gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
                 logger.info("Start checking...")
 
