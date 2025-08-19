@@ -906,12 +906,16 @@ class PlaceData(object):
         else:
             raise ValueError(f"Invalid initialization method: {init_method}")
 
+        ori_mov_node_pos = self.ori_node_pos[mov_lhs:mov_rhs, ...].clone()
+
         if self.num_fillers > 0:
             filler_pos = self.get_filler_pos()
             mov_node_pos = torch.cat([mov_node_pos, filler_pos], dim=0)
             mov_node_size = torch.cat([mov_node_size, self.filler_size], dim=0)
 
-        self.ori_mov_node_pos = mov_node_pos.clone()
+            ori_mov_node_pos = torch.cat([ori_mov_node_pos, filler_pos], dim=0)
+
+        self.ori_mov_node_pos = ori_mov_node_pos.clone()
 
         if args.noise_ratio > 0:
             noise = torch.rand_like(mov_node_pos)
