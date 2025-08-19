@@ -111,12 +111,8 @@ def calc_obj_and_grad(
             # This is equivalent to our original formulation but numerically stable
             scaled_delta = delta * inv_gamma
             
-            # Clamp the input to tanh to prevent extreme values
-            # tanh saturates at ±1 for large inputs, so clamping at ±10 is safe
-            clamped_delta = torch.clamp(scaled_delta, min=-10.0, max=10.0)
-            
             # Use torch.tanh for numerical stability
-            grad = torch.tanh(clamped_delta)
+            grad = torch.tanh(scaled_delta)
             return grad
             
         dis_grad = weighted_displacement_grad(mov_node_pos[mov_lhs:mov_rhs], 
