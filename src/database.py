@@ -84,6 +84,7 @@ class PlaceData(object):
         self.die_ur = None
         self.die_ll = None
 
+        self.ori_node_pos = None
         self.node_pos = node_pos
         self.node_lpos = node_lpos
         self.node_size = node_size
@@ -880,12 +881,14 @@ class PlaceData(object):
                 filler_pos = filler_pos * scale + shift
             return filler_pos
 
-    def get_mov_node_info(self, init_method="randn_center"):
+    def get_mov_node_info(self, init_method):
         args = self.__args__
         mov_lhs, mov_rhs = self.movable_index
         mov_node_pos = self.node_pos[mov_lhs:mov_rhs, ...].clone()
         mov_node_size = self.node_size[mov_lhs:mov_rhs, ...].clone()
 
+        if self.ori_node_pos is None:
+            self.ori_node_pos = self.node_pos.clone()
         if init_method == "randn_center":
             scale = (self.die_ur - self.die_ll) * 0.001
             loc = (self.die_ur + self.die_ll) * 0.5
@@ -897,11 +900,18 @@ class PlaceData(object):
             scale = (self.die_ur - self.die_ll) * 0.001
             loc = (self.die_ur + self.die_ll) * 0.5
             mov_node_pos = torch.randn_like(mov_node_pos) * scale + loc + mov_node_size / 2
+        elif init_method == "incremental":
+            mov_node_pos = self.ori_node_pos[mov_lhs:mov_rhs, ...].clone()
+            mov_node_size = self.node_size[mov_lhs:mov_rhs, ...].clone()
+        else:
+            raise ValueError(f"Invalid initialization method: {init_method}")
 
         if self.num_fillers > 0:
             filler_pos = self.get_filler_pos()
             mov_node_pos = torch.cat([mov_node_pos, filler_pos], dim=0)
             mov_node_size = torch.cat([mov_node_size, self.filler_size], dim=0)
+
+        self.ori_mov_node_pos = mov_node_pos.clone()
 
         if args.noise_ratio > 0:
             noise = torch.rand_like(mov_node_pos)

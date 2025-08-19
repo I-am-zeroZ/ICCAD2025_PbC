@@ -28,7 +28,7 @@ if [ -d "result/${EXP_ID}" ]; then
 fi
 
 # Run ASAP7
-python3 main.py --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --draw_placement  True --write_global_placement True --lr 0.01 --log_freq 100 --target_density $DENS --global_placement True --mixed_size True --timing_freq 5
+python3 main.py --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --draw_placement  True --write_global_placement True --lr 0.01 --log_freq 100 --target_density $DENS --global_placement True --mixed_size True --timing_freq 5 --noise_ratio 0.0 --init_method incremental --displacement_weight 1e-2 
 
 # TODO: copy back the output file
 echo ""
