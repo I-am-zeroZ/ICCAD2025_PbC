@@ -85,9 +85,6 @@ def calc_obj_and_grad(
             )
             mov_node_pos.grad += node_grad_by_density * ps.density_weight
 
-        if ps.zero_macro_grad:
-            mov_node_pos.grad[mov_lhs:mov_rhs].masked_fill_(data.is_mov_macro[mov_lhs:mov_rhs].unsqueeze(1), 0)
-            
         # incremental displacement cost
         displacement = torch.norm(abs(mov_node_pos[mov_lhs:mov_rhs] - data.ori_mov_node_pos[mov_lhs:mov_rhs]))
         # logger.info(f"Displacement in calc_obj_&_grad: {displacement.item()}")
@@ -120,6 +117,9 @@ def calc_obj_and_grad(
                                                       args.displacement_weight_gamma)
         mov_node_pos.grad[mov_lhs:mov_rhs] += dis_grad * ps.displacement_weight
 
+        if ps.zero_macro_grad:
+            mov_node_pos.grad[mov_lhs:mov_rhs].masked_fill_(data.is_mov_macro[mov_lhs:mov_rhs].unsqueeze(1), 0)
+            
         grad = apply_precond(mov_node_pos, ps, args)
         loss = wl_loss + ps.density_weight * density_loss + ps.displacement_weight * displacement
 
