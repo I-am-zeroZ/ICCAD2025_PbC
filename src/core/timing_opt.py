@@ -81,7 +81,7 @@ class GPUTimer():
 
         self.target_wns = 0
         
-    def update_timing(self, node_pos):
+    def update_timing(self, node_pos, grad=False):
         node_lpos = (node_pos.detach() - self.node_size / 2).to(self.data.device)
         self.conn_node_lpos = torch.cat([
             node_lpos[self.mov_lhs:self.mov_rhs], self.fix_conn_node_lpos
@@ -89,9 +89,9 @@ class GPUTimer():
         
         self.timer.update_states()
         self.timer.update_rc(node_lpos, False, False, False)
-        self.timer.update_timing()
+        self.timer.update_timing(grad)
     
-    def update_timing_eval(self, node_pos):
+    def update_timing_eval(self, node_pos, grad=False):
         node_lpos = (node_pos.detach() - self.node_size / 2).to(self.data.device)
         self.conn_node_lpos = torch.cat([
             node_lpos[self.mov_lhs:self.mov_rhs], self.fix_conn_node_lpos
@@ -99,9 +99,9 @@ class GPUTimer():
         
         self.timer.update_states()
         self.timer.update_rc_flute(node_lpos, False)
-        self.timer.update_timing()
+        self.timer.update_timing(grad)
     
-    def update_timing_calibrated(self, node_pos, record=False):
+    def update_timing_calibrated(self, node_pos, record=False, grad=False):
         node_lpos = (node_pos.detach() - self.node_size / 2).to(self.data.device)
         self.conn_node_lpos = torch.cat([
             node_lpos[self.mov_lhs:self.mov_rhs], self.fix_conn_node_lpos
@@ -115,12 +115,12 @@ class GPUTimer():
         else:
             self.timer.update_states()
             self.timer.update_rc(node_lpos, False, True, True)
-        self.timer.update_timing()
+        self.timer.update_timing(grad)
         
-    def update_timing_spef(self):
+    def update_timing_spef(self, grad=False):
         self.timer.update_states()
         self.timer.update_rc_spef()
-        self.timer.update_timing()
+        self.timer.update_timing(grad)
         
     def report_timing_slack(self):
         time_unit = self.timer.time_unit()
@@ -236,6 +236,13 @@ class GPUTimer():
         if not os.path.exists(os.path.dirname(prefix)):
             os.makedirs(os.path.dirname(prefix))
         self.recorder.visualize(prefix, True)
+
+    # Gradient-related functions
+    def report_pin_at_LSE(self):
+        return self.timer.report_pin_at_LSE()
+    
+    def report_pin_slack_grad(self):
+        return self.timer.report_pin_slack_grad()
 
 def merged_wl_loss_grad_timing(
     node_pos,

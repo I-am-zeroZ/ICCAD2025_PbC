@@ -56,7 +56,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("update_rc_flute", &gt::GPUTimer::update_rc_timing_flute)
         .def("update_rc_spef", &gt::GPUTimer::update_rc_timing_spef)
         .def("update_states", &gt::GPUTimer::update_states)
-        .def("update_timing", &gt::GPUTimer::update_timing)
+        .def("update_timing", &gt::GPUTimer::update_timing, py::arg("grad") = false)
         .def("update_endpoints", &gt::GPUTimer::update_endpoints)
         .def("report_wns", &gt::GPUTimer::report_wns)
         .def("report_tns_elw", &gt::GPUTimer::report_tns_elw)
@@ -72,6 +72,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("report_K_path", &gt::GPUTimer::report_K_path, py::return_value_policy::copy)
         .def("report_criticality", &gt::GPUTimer::report_criticality, py::return_value_policy::copy)
         .def("report_criticality_threshold", &gt::GPUTimer::report_criticality_threshold, py::return_value_policy::copy)
+        .def("report_pin_at_LSE", &gt::GPUTimer::report_pin_at_LSE, py::return_value_policy::move)
+        .def("report_pin_slack_grad", &gt::GPUTimer::report_pin_slack_grad, py::return_value_policy::move)
         ;
     pybind11::class_<gt::TimingTorchRawDB, std::shared_ptr<gt::TimingTorchRawDB>>(m, "TimingTorchRawDB")
         .def(pybind11::init<torch::Tensor,
