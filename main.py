@@ -103,6 +103,7 @@ def get_option():
 
     # placement output
     parser.add_argument('--draw_placement', type=str2bool, default=False, help='draw placement') 
+    parser.add_argument('--draw_placement_format', type=str, choices=["png", "pdf", "svg", "eps"], default="png", help='draw placement format')
     parser.add_argument('--write_placement', type=str2bool, default=True, help='write placement result') 
     parser.add_argument('--write_placement_format', type=str, default="", help='write placement result format') 
     parser.add_argument('--write_global_placement', type=str2bool, default=False, help='write global placement result') 
