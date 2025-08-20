@@ -337,6 +337,12 @@ LibertyCell* CellLib::extractLibertyCell(token_iterator& itr, const token_iterat
             logger.infoif(++itr == end, "can't get port in cell %s", liberty_cell->name);
             LibertyPort* cell_port_ = extractLibertyPort(itr, end, liberty_cell);
             liberty_cell->ports_.push_back(cell_port_);
+        } else if (*itr == "bus") {
+            logger.infoif(++itr == end, "can't get bus in cell %s", liberty_cell->name);
+            vector<LibertyPort*> bus_ports = extractLibertyBusPorts(itr, end, liberty_cell);
+            for (auto bus_port : bus_ports) {
+                liberty_cell->ports_.push_back(bus_port);
+            }
         } else if (*itr == "bundle") {
             LibertyPort* cell_port_bundle = new LibertyPort();
             liberty_cell->ports_.push_back(cell_port_bundle);
@@ -372,6 +378,150 @@ LibertyCell* CellLib::extractLibertyCell(token_iterator& itr, const token_iterat
         logger.info("can't find group brace '}' in cellpin ");
     }
     return liberty_cell;
+}
+
+void CellLib::extract_bus_types(token_iterator &itr, const token_iterator end) {
+    string bus_name;
+    on_next_parentheses(itr, end, [&](auto& name) mutable { bus_name = name; });
+    int stack = 1;
+    while (stack && ++itr != end) {
+        if (*itr == "bit_from") {
+            logger.infoif(++itr == end, "can't get bit_from in bus %s", bus_name);
+            bus_types_[bus_name].first = atoi(itr->data());
+        } else if (*itr == "bit_to") {
+            logger.infoif(++itr == end, "can't get bit_to in bus %s", bus_name);
+            bus_types_[bus_name].second = atoi(itr->data());
+        } else if (*itr == "}") {
+            stack--;
+        } else if (*itr == "}") {
+            stack++;
+        }
+    }
+
+    if (stack != 0 || *itr != "}") {
+        logger.info("can't find group brace '}' in bus %s", bus_name);
+    }
+}
+
+vector<LibertyPort*> CellLib::extractLibertyBusPorts(token_iterator &itr, const token_iterator end, LibertyCell* liberty_cell) {
+    vector<LibertyPort*> bus_ports;
+    string bus_port_name;
+    string bus_type;
+    on_next_parentheses(itr, end, [&](auto& name) mutable { bus_port_name = name; });
+    if (itr == std::find(itr, end, "{"); itr == end) {
+        logger.info("can't find group brace '{' in bus port %s", bus_port_name);
+    }
+
+    LibertyPort* cell_port_template = new LibertyPort();
+    cell_port_template->cell_ = liberty_cell;
+
+    int stack = 1;
+    while (stack && ++itr != end) {
+        if (*itr == "direction") {
+            logger.infoif(++itr == end, "can't get direction in bus port %s", bus_port_name);
+            cell_port_template->direction_ = findPortDirection(string(*itr));
+        } else if (*itr == "capacitance") {
+            logger.infoif(++itr == end, "can't get the capacitance in bus port %s", bus_port_name);
+            cell_port_template->port_capacitance_[2] = std::strtof(itr->data(), nullptr);
+        } else if (*itr == "fall_capacitance") {
+            logger.infoif(++itr == end, "can't get fall_capacitance in bus port %s", bus_port_name);
+            cell_port_template->port_capacitance_[1] = std::strtof(itr->data(), nullptr);
+        } else if (*itr == "rise_capacitance") {
+            logger.infoif(++itr == end, "can't get rise_capacitance in bus port %s", bus_port_name);
+            cell_port_template->port_capacitance_[0] = std::strtof(itr->data(), nullptr);
+        } else if (*itr == "max_capacitance") {
+            logger.infoif(++itr == end, "can't get the max_capacitance in bus port %s", bus_port_name);
+            cell_port_template->max_capacitance = std::strtof(itr->data(), nullptr);
+        } else if (*itr == "min_capacitance") {
+            logger.infoif(++itr == end, "can't get the min_capacitance in bus port %s", bus_port_name);
+            cell_port_template->min_capacitance = std::strtof(itr->data(), nullptr);
+        } else if (*itr == "max_transition") {
+            logger.infoif(++itr == end, "can't get the max_transition in bus port %s", bus_port_name);
+            cell_port_template->max_transition = std::strtof(itr->data(), nullptr);
+        } else if (*itr == "min_transition") {
+            logger.infoif(++itr == end, "can't get the min_transition in bus port %s", bus_port_name);
+            cell_port_template->min_transition = std::strtof(itr->data(), nullptr);
+        } else if (*itr == "fanout_load") {
+            logger.infoif(++itr == end, "can't get fanout_load in bus port %s", bus_port_name);
+            cell_port_template->fanout_load = std::strtof(itr->data(), nullptr);
+        } else if (*itr == "max_fanout") {
+            logger.infoif(++itr == end, "can't get max_fanout in bus port %s", bus_port_name);
+            cell_port_template->max_fanout = std::strtof(itr->data(), nullptr);
+        } else if (*itr == "min_fanout") {
+            logger.infoif(++itr == end, "can't get min_fanout in bus port %s", bus_port_name);
+            cell_port_template->min_fanout = std::strtof(itr->data(), nullptr);
+        } else if (*itr == "clock") {
+            logger.infoif(++itr == end, "can't get the clock status in bus port %s", bus_port_name);
+            cell_port_template->is_clock_ = (*itr == "true") ? true : false;
+        } else if (*itr == "timing") {
+            extractTimingArc(itr, end, cell_port_template);
+        }else if (*itr == "bus_type") {
+            logger.infoif(++itr == end, "can't get bus_type in bus %s", bus_port_name);
+            bus_type = *itr;
+        } else if (*itr == "}") {
+            stack--;
+        } else if (*itr == "{") {
+            stack++;
+        } else {
+            // undefined token TODO:
+        }
+    }
+
+    if (stack != 0 || *itr != "}") {
+        logger.info("can't find group brace '}' in bus %s", bus_port_name);
+    }
+
+    if (bus_type.empty()) {
+        logger.info("can't get bus_type in bus %s", bus_port_name);
+    } else {
+        int bit_from = bus_types_[bus_type].first;
+        int bit_to = bus_types_[bus_type].second;
+        if (bit_from < bit_to) {
+            logger.info("bit_from > bit_to in bus %s", bus_port_name);
+            // swap bit_from and bit_to
+            int tmp = bit_from;
+            bit_from = bit_to;
+            bit_to = tmp;
+        }
+        for (int i = bit_from; i >= bit_to; i--) {
+            LibertyPort* bus_port = new LibertyPort();
+            bus_port->name = bus_port_name + "[" + std::to_string(i) + "]";
+            bus_port->cell_ = liberty_cell;
+            // clone the cell_port_template
+            bus_port->direction_ = cell_port_template->direction_;
+            bus_port->port_capacitance_[0] = cell_port_template->port_capacitance_[0];
+            bus_port->port_capacitance_[1] = cell_port_template->port_capacitance_[1];
+            bus_port->port_capacitance_[2] = cell_port_template->port_capacitance_[2];
+            bus_port->max_capacitance = cell_port_template->max_capacitance;
+            bus_port->min_capacitance = cell_port_template->min_capacitance;
+            bus_port->max_transition = cell_port_template->max_transition;
+            bus_port->min_transition = cell_port_template->min_transition;
+            bus_port->fanout_load = cell_port_template->fanout_load;
+            bus_port->max_fanout = cell_port_template->max_fanout;
+            bus_port->min_fanout = cell_port_template->min_fanout;
+            bus_port->is_clock_ = cell_port_template->is_clock_;
+            // clone timing_arcs
+            for (auto &timing_arc : cell_port_template->timing_arcs_) {
+                TimingArc* timing_arc_clone = new TimingArc();
+                timing_arc_clone->liberty_port_ = bus_port;
+                for (int i = 0; i < 3; i++) {
+                    timing_arc_clone->cell_delay_[i] = timing_arc->cell_delay_[i];
+                    timing_arc_clone->transition_[i] = timing_arc->transition_[i];
+                    timing_arc_clone->constraint_[i] = timing_arc->constraint_[i];
+                }
+                timing_arc_clone->timing_sense_ = timing_arc->timing_sense_;
+                timing_arc_clone->timing_type_ = timing_arc->timing_type_;
+                timing_arc_clone->sdf_cond_ = timing_arc->sdf_cond_;
+                timing_arc_clone->is_cond_ = timing_arc->is_cond_;
+                timing_arc_clone->related_port_name_ = timing_arc->related_port_name_;
+                bus_port->timing_arcs_.push_back(timing_arc_clone);
+            }
+            bus_ports.push_back(bus_port);
+        }
+    }
+
+    delete cell_port_template;
+    return bus_ports;
 }
 
 void CellLib::read(const std::string& file) {
@@ -470,6 +620,8 @@ void CellLib::read(const std::string& file) {
         } else if (*itr == "cell") {
             LibertyCell* libterty_cell = extractLibertyCell(itr, end);
             lib_cells_[libterty_cell->name] = libterty_cell;
+        } else if (*itr == "type") {
+            extract_bus_types(itr, end);
         } else if (*itr == "}") {
             stack--;
         } else if (*itr == "{") {
@@ -496,7 +648,7 @@ void CellLib::finish_port_read(LibertyPort* liberty_port) {
                            liberty_port->name.c_str(),
                            timing_arc->timing_type_);
         } else {
-            timing_arc->from_port_ = liberty_port->cell_->ports_[related_port];;
+            timing_arc->from_port_ = liberty_port->cell_->ports_[related_port];
         }
         timing_arc->to_port_ = timing_arc->liberty_port_;
     }
