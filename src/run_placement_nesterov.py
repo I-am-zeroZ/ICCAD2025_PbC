@@ -617,21 +617,32 @@ def run_placement_main_nesterov(args, logger):
             found_type = typename
             found_grad = grad
             break  # 一旦找到第一個就停止
-
+        
+    logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
+    gputimer.update_timing_eval(node_pos)
+    wns_before, tns_before = gputimer.report_timing_slack()[2:4]
+    logger.info(f"Timing before type switching: {wns_before}, {tns_before}")
     if not found_inst:
         logger.info("No NAND2 instance found")
     else:
         logger.info(f"First NAND2 found -> Instance: {found_inst}, Type: {found_type}, Gradient: {found_grad}")
         #type switching
         # input the cell type name
-        newtype_name = "NAND2xp33_ASAP7_75t_L"
+        newtype_name = "NAND2x1p5_ASAP7_75t_L"
         
         rawdb.change_cell_type(found_inst, newtype_name, True)
         gate_sizer.commit_timing_updates()
         data = gate_sizer.refresh_gpdb_data(args, logger, device)
         # get_init_density_map(rawdb, gpdb, data, args, logger)
         # data.init_filler()  
-
+    gputimer.update_timing_eval(node_pos)
+    wns_after, tns_after = gputimer.report_timing_slack()[2:4]
+    logger.info(f"Timing after type switching: {wns_after}, {tns_after}")
+    logger.info(f"Timing improvement: WNS:{wns_before - wns_after}, TNS:{tns_before - tns_after}")
+    
+    logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
+    
+    
     # detail placement
     node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
         node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
