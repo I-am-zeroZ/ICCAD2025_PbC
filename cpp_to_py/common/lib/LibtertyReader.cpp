@@ -393,7 +393,7 @@ void CellLib::extract_bus_types(token_iterator &itr, const token_iterator end) {
             bus_types_[bus_name].second = atoi(itr->data());
         } else if (*itr == "}") {
             stack--;
-        } else if (*itr == "}") {
+        } else if (*itr == "{") {
             stack++;
         }
     }
