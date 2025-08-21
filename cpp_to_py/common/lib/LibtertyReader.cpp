@@ -384,6 +384,9 @@ void CellLib::extract_bus_types(token_iterator &itr, const token_iterator end) {
     string bus_name;
     on_next_parentheses(itr, end, [&](auto& name) mutable { bus_name = name; });
     int stack = 1;
+    if (itr = std::find(itr, end, "{"); itr == end) {
+        logger.info("can't find group brace '{' in bus types");
+    }
     while (stack && ++itr != end) {
         if (*itr == "bit_from") {
             logger.infoif(++itr == end, "can't get bit_from in bus %s", bus_name);
