@@ -594,7 +594,8 @@ def run_placement_main_nesterov(args, logger):
     for inst_name, grad in insta.outPinName_2_stageGrad.items():
         gradient_list.append((inst_name, grad))
 
-    gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1])
+    gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1], reverse=True)
+
 
     # 檢查輸出
     # for inst_name, grad in gradient_list_sorted:
