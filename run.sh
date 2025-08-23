@@ -8,6 +8,10 @@ fi
 
 DESIGN_PATH=$1
 ASAP7_PATH=$2
+# modify the weights here
+TIMING_WEIGHT=1.0
+POWER_WEIGHT=1.0
+HPWL_WEIGHT=1.0
 
 # Copy to desired location
 # if DIR exists, remove it
@@ -28,7 +32,7 @@ if [ -d "result/${EXP_ID}" ]; then
 fi
 
 # Run ASAP7
-python3 main.py --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --draw_placement  True --write_global_placement True --lr 0.01 --log_freq 100 --target_density $DENS --global_placement True --mixed_size True --timing_freq 5 --noise_ratio 0.0 --init_method incremental --displacement_weight 1e-2 
+python3 main.py --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --draw_placement  True --write_global_placement True --lr 0.01 --log_freq 100 --target_density $DENS --global_placement True --mixed_size True --timing_freq 5 --noise_ratio 0.0 --init_method incremental --displacement_weight 1e-2 --iccad2025_eval True --iccad2025_eval_tns $TIMING_WEIGHT --iccad2025_eval_power $POWER_WEIGHT --iccad2025_eval_hpwl $HPWL_WEIGHT
 
 # TODO: copy back the output file
 echo ""

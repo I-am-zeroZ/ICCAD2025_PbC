@@ -9,9 +9,9 @@ fi
 FILE_DIR=$(dirname $(readlink -f $0))
 DESIGN_NAME=$1
 DESIGN_PATH=testcases/$DESIGN_NAME
-WL_WEIGHT=$2
+TIMING_WEIGHT=$2
 POWER_WEIGHT=$3
-TIMING_WEIGHT=$4
+HPWL_WEIGHT=$4
 
 DIR="data/raw/${DATASET}/${DESIGN_NAME}"
 
@@ -26,7 +26,7 @@ ln -s $FILE_DIR/$DESIGN_PATH $DIR
 
 EXP_ID=${DESIGN_NAME}_eval
 # Run ASAP7
-./main/main --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --mixed_size True --timing_freq 5 --noise_ratio 0.0 --init_method incremental --displacement_weight 1e-2 
+./main/main --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --mixed_size True --timing_freq 5 --noise_ratio 0.0 --init_method incremental --displacement_weight 1e-2 --iccad2025_eval True --iccad2025_eval_alpha $TIMING_WEIGHT --iccad2025_eval_beta $POWER_WEIGHT --iccad2025_eval_gamma $HPWL_WEIGHT
 
 
 cp result/${EXP_ID}/output/placement_${DESIGN_NAME}_dp.def ./${DESIGN_NAME}.sol.def

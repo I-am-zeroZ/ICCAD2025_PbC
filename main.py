@@ -110,6 +110,12 @@ def get_option():
     parser.add_argument('--output_dir', type=str, default="output", help='output directory') 
     parser.add_argument('--output_prefix', type=str, default="placement", help='prefix of placement output file') 
 
+    # ICCAD 2025 weighted placement params
+    parser.add_argument('--iccad2025_eval', type=str2bool, default=False, help='perform iccad2025 evaluation')
+    parser.add_argument('--iccad2025_eval_tns', type=float, default=None, help='iccad2025 evaluation alpha: TNS weight')
+    parser.add_argument('--iccad2025_eval_power', type=float, default=None, help='iccad2025 evaluation beta: Power weight')
+    parser.add_argument('--iccad2025_eval_hpwl', type=float, default=None, help='iccad2025 evaluation gamma: HPWL weight')
+
 
     args = parser.parse_args()
 
@@ -137,6 +143,17 @@ def get_option():
 def main():
     args = get_option()
     logger = setup_logger(args, sys.argv)
+
+    if args.iccad2025_eval:
+        if args.iccad2025_eval_tns is None:
+            logger.warning("iccad2025_eval_tns is not set, using default value 1.0")
+            args.iccad2025_eval_tns = 1.0
+        if args.iccad2025_eval_power is None:
+            logger.warning("iccad2025_eval_power is not set, using default value 1.0")
+            args.iccad2025_eval_power = 1.0
+        if args.iccad2025_eval_hpwl is None:
+            logger.warning("iccad2025_eval_hpwl is not set, using default value 1.0")
+            args.iccad2025_eval_hpwl = 1.0
 
     set_random_seed(args)
     Flute.register(args.num_threads)
