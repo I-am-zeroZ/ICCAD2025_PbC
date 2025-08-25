@@ -53,6 +53,7 @@ def get_option():
     parser.add_argument('--enable_skip_update', type=str2bool, default=True, help='enable skip update')
     parser.add_argument('--enable_sample_force', type=str2bool, default=True, help='enable sample force')
     parser.add_argument("--mixed_size", type=str2bool, default=False, help="enable mixed size placement")
+    parser.add_argument("--macro_fixed", type=str2bool, default=False, help="enable fixed macro placement")
     # Incremental placement params
     parser.add_argument('--init_method', type=str, choices=["randn_center", "randn_center_lxly", "incremental"], default="randn_center", help='initialization method')
     parser.add_argument('--displacement_weight', type=float, default=0.0, help='the weight of displacement loss')
@@ -154,12 +155,12 @@ def main():
         if args.iccad2025_eval_hpwl is None:
             logger.warning("iccad2025_eval_hpwl is not set, using default value 1.0")
             args.iccad2025_eval_hpwl = 1.0
-        if args.timing_opt is False:
-            args.timing_opt = True
-            logger.warning("timing_opt is not set, using default value True for ICCAD 2025 evaluation")
-        if args.init_method != "incremental":
-            logger.warning("init_method is not set, using default value 'incremental' for ICCAD 2025 evaluation")
-            args.init_method = "incremental"
+        # if args.timing_opt is False:
+        #     args.timing_opt = True
+        #     logger.warning("timing_opt is not set, using default value True for ICCAD 2025 evaluation")
+        # if args.init_method != "incremental":
+        #     logger.warning("init_method is not set, using default value 'incremental' for ICCAD 2025 evaluation")
+        #     args.init_method = "incremental"
 
     set_random_seed(args)
     Flute.register(args.num_threads)

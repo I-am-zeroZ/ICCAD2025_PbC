@@ -841,6 +841,12 @@ class PlaceData(object):
         content += "==================="
         logger.info(content)
         args.include_macros = True if self.num_movable_macros > 10 else False
+        if args.macro_fixed:
+            if args.init_method != "incremental":
+                logger.warning("macro_fixed is enabled, but init_method is not set to 'incremental'. The final placement check may fail.")
+            if args.mixed_size:
+                args.mixed_size = False
+                logger.warning("macro_fixed is enabled, but mixed_size is enabled. Turn off mixed_size.")
         if args.include_macros and not args.mixed_size:
             logger.warning("Detect many macros. Suggest to turn on mixed_size in cmd args.")
         if self.num_movable_macros == 0 and args.mixed_size:
