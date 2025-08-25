@@ -79,6 +79,9 @@ public:
     unordered_map<string, LutTemplate *> lut_templates_;
     unordered_map<string, LibertyCell *> lib_cells_;
 
+    // Store BUS types
+    unordered_map<string, pair<int, int>> bus_types_; // <bus_name, <bit_from, bit_to>>
+
     LutTemplate *get_lut_template(const string &);
     LibertyCell *get_cell(const std::string &name);
     void read(const string &file);
@@ -88,10 +91,12 @@ public:
 public:
     LibertyCell *extractLibertyCell(token_iterator &, const token_iterator);
     LibertyPort *extractLibertyPort(token_iterator &, const token_iterator, LibertyCell *);
+    vector<LibertyPort*> extractLibertyBusPorts(token_iterator &, const token_iterator, LibertyCell*);
     TimingArc *extractTimingArc(token_iterator &, const token_iterator, LibertyPort *);
     std::optional<float> extract_operating_conditions(token_iterator &itr, const token_iterator end);
     LutTemplate *extract_lut_template(token_iterator &, const token_iterator);
     Lut *extract_lut(token_iterator &, const token_iterator);
+    void extract_bus_types(token_iterator &, const token_iterator);
 
     void apply_default_values();
     void uncomment(std::vector<char> &);
