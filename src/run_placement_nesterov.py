@@ -2,6 +2,9 @@ from utils import *
 from src import *
 from functools import partial
 
+def eq_float(a, b):
+    return abs(a - b) < 1e-4
+
 def get_trunc_node_pos_fn(mov_node_size, data):
     node_pos_lb = mov_node_size / 2 + data.die_ll + 1e-4 
     node_pos_ub = data.die_ur - mov_node_size / 2 + data.die_ll - 1e-4
@@ -107,6 +110,18 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
     init_lr = estimate_initial_learning_rate(obj_and_grad_fn, trunc_node_pos_fn, mov_node_pos, args.lr)
     for param_group in optimizer.param_groups:
         param_group["lr"] = init_lr.item()
+
+    # Update weight for ICCAD 2025 evaluation
+    if args.iccad2025_eval:
+        if not eq_float(args.iccad2025_eval_tns, args.iccad2025_eval_hpwl):
+            timing_wl_scale = args.iccad2025_eval_tns / args.iccad2025_eval_hpwl
+            new_timing_wl_weight = timing_wl_scale * ps.timing_wl_weight
+            new_timing_wl_weight = max(min(new_timing_wl_weight, timing_wl_scale * 5.0), timing_wl_scale / 15.0)
+            logger.info("Update timing weight for ICCAD 2025 evaluation, timing_wl_weight %.4f -> %.4f" % (ps.timing_wl_weight, new_timing_wl_weight))
+            ps.timing_wl_weight = new_timing_wl_weight
+
+    if args.macro_fixed:
+        ps.zero_macro_grad = True
 
     torch.cuda.synchronize(device)
     gp_start_time = time.time()
