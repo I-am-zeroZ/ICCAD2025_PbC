@@ -162,6 +162,13 @@ def main():
         #     logger.warning("init_method is not set, using default value 'incremental' for ICCAD 2025 evaluation")
         #     args.init_method = "incremental"
 
+    # [IMPORTANT] Uncomment this to skip global placement for some designs
+    # **Currently the test case "ariane" performs bad in Xplace**
+    # skip_gp_designs = ["ariane"]
+    # if args.design_name in skip_gp_designs:
+    #     args.global_placement = False
+    #     logger.warning("Skipping global placement for design: {}".format(args.design_name))
+
     set_random_seed(args)
     Flute.register(args.num_threads)
 
