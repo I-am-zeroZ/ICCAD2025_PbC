@@ -668,7 +668,6 @@ void CellLib::finish_port_read(LibertyPort* liberty_port) {
     }
 
     for (TimingArc* timing_arc : liberty_port->timing_arcs_) {
-        // skip timing_arc if 
         timing_arc->encode_str_ = timing_arc->encode_arc();
         if (liberty_port->timing_arcs_map_.find(timing_arc->encode_str_) != liberty_port->timing_arcs_map_.end()) {
             TimingArc* old_timing_arc = liberty_port->timing_arcs_map_[timing_arc->encode_str_];
