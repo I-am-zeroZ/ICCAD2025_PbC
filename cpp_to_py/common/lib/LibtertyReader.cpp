@@ -411,7 +411,7 @@ vector<LibertyPort*> CellLib::extractLibertyBusPorts(token_iterator &itr, const 
     string bus_port_name;
     string bus_type;
     on_next_parentheses(itr, end, [&](auto& name) mutable { bus_port_name = name; });
-    if (itr == std::find(itr, end, "{"); itr == end) {
+    if (itr = std::find(itr, end, "{"); itr == end) {
         logger.info("can't find group brace '{' in bus port %s", bus_port_name);
     }
 
@@ -458,7 +458,7 @@ vector<LibertyPort*> CellLib::extractLibertyBusPorts(token_iterator &itr, const 
             cell_port_template->is_clock_ = (*itr == "true") ? true : false;
         } else if (*itr == "timing") {
             extractTimingArc(itr, end, cell_port_template);
-        }else if (*itr == "bus_type") {
+        } else if (*itr == "bus_type") {
             logger.infoif(++itr == end, "can't get bus_type in bus %s", bus_port_name);
             bus_type = *itr;
         } else if (*itr == "}") {
@@ -504,6 +504,9 @@ vector<LibertyPort*> CellLib::extractLibertyBusPorts(token_iterator &itr, const 
             bus_port->min_fanout = cell_port_template->min_fanout;
             bus_port->is_clock_ = cell_port_template->is_clock_;
             // clone timing_arcs
+            if (cell_port_template->direction_ == CellPortDirection::input) {
+                continue;
+            }
             for (auto &timing_arc : cell_port_template->timing_arcs_) {
                 TimingArc* timing_arc_clone = new TimingArc();
                 timing_arc_clone->liberty_port_ = bus_port;
@@ -520,6 +523,14 @@ vector<LibertyPort*> CellLib::extractLibertyBusPorts(token_iterator &itr, const 
                 bus_port->timing_arcs_.push_back(timing_arc_clone);
             }
             bus_ports.push_back(bus_port);
+        }
+    }
+
+    if (cell_port_template->direction_ == CellPortDirection::input) {
+        // this bus port is input, so we don't need its timing arcs
+        logger.info("bus port %s is input, so we don't need its timing arcs", bus_port_name.c_str());
+        for (auto &timing_arc : cell_port_template->timing_arcs_) {
+            delete timing_arc;
         }
     }
 
@@ -657,6 +668,7 @@ void CellLib::finish_port_read(LibertyPort* liberty_port) {
     }
 
     for (TimingArc* timing_arc : liberty_port->timing_arcs_) {
+        // skip timing_arc if 
         timing_arc->encode_str_ = timing_arc->encode_arc();
         if (liberty_port->timing_arcs_map_.find(timing_arc->encode_str_) != liberty_port->timing_arcs_map_.end()) {
             TimingArc* old_timing_arc = liberty_port->timing_arcs_map_[timing_arc->encode_str_];
