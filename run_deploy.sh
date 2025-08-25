@@ -1,17 +1,19 @@
 #!/bin/bash
+set -e
 # ./run.sh <design_name> <WL_weight, 𝛼 > <power_weight, 𝛽 > <timing_weight, 𝛾 >
 DATASET="iccad2025"
 if [ $# -ne 4 ]; then
-    echo "Usage: $0 <design_name> <WL_weight, 𝛼 > <power_weight, 𝛽 > <timing_weight, 𝛾 >"
-    exit 1
+    echo "Usage: $0 <design_name> <timing_weight, 𝛼 > <power_weight, 𝛽 > <WL_weight, 𝛾 >"
+    echo "Default values: 𝛼 = 1.0, 𝛽 = 1.0, 𝛾 = 1.0"
+    echo "Example: $0 aes_cipher_top 0.3 1.0 1.0"
 fi
 
 FILE_DIR=$(dirname $(readlink -f $0))
 DESIGN_NAME=$1
 DESIGN_PATH=testcases/$DESIGN_NAME
-TIMING_WEIGHT=$2
-POWER_WEIGHT=$3
-HPWL_WEIGHT=$4
+TIMING_WEIGHT=${2:-1.0}
+POWER_WEIGHT=${3:-1.0}
+HPWL_WEIGHT=${4:-1.0}
 
 DIR="data/raw/${DATASET}/${DESIGN_NAME}"
 
@@ -26,7 +28,7 @@ ln -s $FILE_DIR/$DESIGN_PATH $DIR
 
 EXP_ID=${DESIGN_NAME}_eval
 # Run ASAP7
-./main/main --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --mixed_size True --timing_freq 5 --noise_ratio 0.0 --init_method incremental --displacement_weight 1e-2 --iccad2025_eval True --iccad2025_eval_alpha $TIMING_WEIGHT --iccad2025_eval_beta $POWER_WEIGHT --iccad2025_eval_gamma $HPWL_WEIGHT
+time ./main/main --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --mixed_size True --timing_freq 5 --noise_ratio 0.0 --init_method incremental --displacement_weight 1e-2 --iccad2025_eval True --iccad2025_eval_tns $TIMING_WEIGHT --iccad2025_eval_power $POWER_WEIGHT --iccad2025_eval_hpwl $HPWL_WEIGHT
 
 
 cp result/${EXP_ID}/output/placement_${DESIGN_NAME}_dp.def ./${DESIGN_NAME}.sol.def

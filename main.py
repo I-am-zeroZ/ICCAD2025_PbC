@@ -154,6 +154,12 @@ def main():
         if args.iccad2025_eval_hpwl is None:
             logger.warning("iccad2025_eval_hpwl is not set, using default value 1.0")
             args.iccad2025_eval_hpwl = 1.0
+        if args.timing_opt is False:
+            args.timing_opt = True
+            logger.warning("timing_opt is not set, using default value True for ICCAD 2025 evaluation")
+        if args.init_method != "incremental":
+            logger.warning("init_method is not set, using default value 'incremental' for ICCAD 2025 evaluation")
+            args.init_method = "incremental"
 
     set_random_seed(args)
     Flute.register(args.num_threads)
