@@ -18,12 +18,23 @@ add_flex_bison_dependency(verilog_lexer verilog_parser)
 add_library(xplace_common SHARED ${SRC_FILES_XPLACE_COMMON} ${FLEX_verilog_lexer_OUTPUTS} ${BISON_verilog_parser_OUTPUTS})
 
 find_package(ZLIB)
+find_package(OpenMP)
+if (CMAKE_USE_TBB)
+    find_package(TBB)
+    message(STATUS "TBB_FOUND=${TBB_FOUND}")
+    if (TBB_FOUND)
+        target_compile_definitions(xplace_common PRIVATE USE_TBB)
+    endif()
+endif()
 
 target_include_directories(
     xplace_common PRIVATE ${PROJECT_SOURCE_DIR}/cpp_to_py ${PATH_THIRDPARTY_ROOT}/lefdef ${TORCH_INCLUDE_DIRS})
 target_link_libraries(
     xplace_common PRIVATE torch stdc++fs ${TORCH_PYTHON_LIBRARY} ${LIBDEF} ${LIBLEF} ZLIB::ZLIB)
-target_compile_options(xplace_common PRIVATE -fPIC)
+if(CMAKE_USE_TBB AND TBB_FOUND)
+    target_link_libraries(xplace_common PRIVATE TBB::tbb)
+endif()
+target_compile_options(xplace_common PRIVATE -fPIC -fopenmp)
 
 install(TARGETS 
     xplace_common
