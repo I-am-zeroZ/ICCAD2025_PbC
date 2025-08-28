@@ -8,14 +8,27 @@ if [ $# -ne 4 ]; then
     echo "Example: $0 aes_cipher_top 0.3 1.0 1.0"
 fi
 
+if [ $# -lt 1 ]; then
+    echo "Usage: $0 <design_name> <timing_weight, 𝛼 > <power_weight, 𝛽 > <WL_weight, 𝛾 >"
+    echo "Default values: 𝛼 = 1.0, 𝛽 = 1.0, 𝛾 = 1.0"
+    echo "Example: $0 aes_cipher_top 0.3 1.0 1.0"
+    exit 1
+fi
+
 FILE_DIR=$(dirname $(readlink -f $0))
-DESIGN_NAME=$1
+DESIGN_NAME=${1:-none}
 DESIGN_PATH=testcases/$DESIGN_NAME
 TIMING_WEIGHT=${2:-1.0}
 POWER_WEIGHT=${3:-1.0}
 HPWL_WEIGHT=${4:-1.0}
 
 DIR="data/raw/${DATASET}/${DESIGN_NAME}"
+
+# Check if the design path exists
+if [ ! -d "$FILE_DIR/$DESIGN_PATH" ]; then
+    echo "Design path $FILE_DIR/$DESIGN_PATH does not exist"
+    exit 1
+fi
 
 # Create a symlink to the design path, if the symlink already exists, remove it
 if [ -L "$DIR" ]; then
