@@ -14,9 +14,16 @@
 
 using std::optional;
 using std::string;
-using std::unordered_map;
 using std::variant;
 using std::vector;
+
+#ifdef USE_TBB
+#include <tbb/concurrent_unordered_map.h>
+template<typename T, typename U>
+using unordered_map = tbb::concurrent_unordered_map<T, U>;
+#else
+using std::unordered_map;
+#endif
 
 namespace db {
 class Database;

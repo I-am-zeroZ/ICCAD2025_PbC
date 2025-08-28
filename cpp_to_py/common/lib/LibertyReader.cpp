@@ -7,6 +7,8 @@
 #include "common/db/Database.h"
 #include "Lut.h"
 
+#include <omp.h>
+
 using std::ifstream;
 
 namespace gt {
@@ -606,9 +608,15 @@ void CellLib::read(const std::string& file) {
                    *itr == "default_input_pin_cap" || *itr == "default_output_pin_cap" ||
                    *itr == "default_fanout_load" || *itr == "default_max_fanout" || *itr == "default_max_transition") {
             logger.infoif(++itr == end, "syntax error");
+            #ifndef USE_TBB
+            #pragma omp critical
+            #endif
             default_values[std::string(*itr)] = std::strtof(itr->data(), nullptr);
         } else if (*itr == "operating_conditions") {
             logger.infoif(++itr == end, "syntax error");
+            #ifndef USE_TBB
+            #pragma omp critical
+            #endif
             default_values["voltage"] = extract_operating_conditions(itr, end);
         } else if (*itr == "time_unit") {
             logger.infoif(++itr == end, "syntax error");
@@ -630,11 +638,20 @@ void CellLib::read(const std::string& file) {
             logger.infoif(++itr == end, "syntax error");
             auto current_power_unit_ = make_power_unit(*itr);
             if (!power_unit_) power_unit_ = current_power_unit_;
+            #ifndef USE_TBB
+            #pragma omp critical
+            #endif
             scale_factors["power"] = *current_power_unit_ / *power_unit_;
         } else if (*itr == "cell") {
             LibertyCell* libterty_cell = extractLibertyCell(itr, end);
+            #ifndef USE_TBB
+            #pragma omp critical
+            #endif
             lib_cells_[libterty_cell->name] = libterty_cell;
         } else if (*itr == "type") {
+            #ifndef USE_TBB
+            #pragma omp critical
+            #endif
             extract_bus_types(itr, end);
         } else if (*itr == "}") {
             stack--;
