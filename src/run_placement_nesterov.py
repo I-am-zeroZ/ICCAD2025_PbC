@@ -435,7 +435,8 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
     if args.draw_placement:
         draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args)
     logger.info("After GP, best solution eval, exact HPWL: %.6E exact, Overflow: %.4f exact, Displacement: %.4f" % (hpwl, overflow, displacement))
-    ps.visualize(args, logger)
+    if args.visualize_optimization:
+        ps.visualize(args, logger)
     if args.timing_opt and args.draw_placement:
         gputimer.visualize(args)
     gp_hpwl = hpwl
