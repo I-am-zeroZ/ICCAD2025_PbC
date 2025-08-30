@@ -7,6 +7,7 @@ import random
 from src.core.buffer_insertion import BufferInsertion
 # from src.gate_sizing import GateSizer
 
+
 def get_trunc_node_pos_fn(mov_node_size, data):
     node_pos_lb = mov_node_size / 2 + data.die_ll + 1e-4 
     node_pos_ub = data.die_ur - mov_node_size / 2 + data.die_ll - 1e-4
@@ -171,10 +172,12 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
             if gate_sizer is not None and iteration % 100 == 0:
                 # Get timing slack
                 print(f"Before commit, WNS: {timing_metrics[2]}")
+                logger.info(f"Before commit, WNS: {timing_metrics[2]}")
+                before_tns_l = float(timing_metrics[3])  # late TNS
                 threashold = timing_metrics[2] * 1.1
                 slacks = gputimer.report_pin_slack().cpu()
                 cell_slack_pairs = [(data.node_id2node_name[i], min(slacks[i][2], slacks[i][3])) for i in range(mov_lhs, mov_rhs)]
-                gate_sizer.adaptive_sizing_by_slack(cell_slack_pairs, -1e8, 100, auto_commit=True)
+                # gate_sizer.adaptive_sizing_by_slack(cell_slack_pairs, -1e8, 100, auto_commit=True)
                 # random select 10 cells to optimize
                 # random_cells = random.sample(range(mov_lhs, mov_rhs), 10)
                 # for cell_id in random_cells:
@@ -184,6 +187,10 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
                 gate_sizer.refresh_gpdb_data(args, logger, device)
                 gputimer.update_timing(node_pos)
                 print(f"After commit, WNS: {gputimer.report_timing_slack()[2]}")
+                logger.info(f"After commit, WNS: {gputimer.report_timing_slack()[2]}")
+                after_tns_l = float(gputimer.report_timing_slack()[3])
+                logger.info(f"before commit TNS: {before_tns_l}, after commit TNS: {after_tns_l}")
+                logger.info(f"TNS improvement: {after_tns_l - before_tns_l}")
 
             ps.push_timing_sol(timing_metrics, hpwl, overflow, mov_node_pos)
             
@@ -595,52 +602,68 @@ def run_placement_main_nesterov(args, logger):
         gradient_list.append((inst_name, grad))
 
     gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1], reverse=True)
+    #log how many cell in design
+    logger.info(f"Number of cells in design: {len(gradient_list)}")
 
-
-    # 檢查輸出
-    # for inst_name, grad in gradient_list_sorted:
-    #     # print(f"Instance: {inst_name}, Gradient: {grad}")
-    #     logger.info(f"Instance: {inst_name}, Gradient: {grad}")
-
-    found_inst = None
-    found_type = None
-    found_grad = None
-
-    inst_name = None
-    for pin_name, grad in gradient_list_sorted:
+    # increase the size of cells with top gradients
+    top_k = round(len(gradient_list)*0.085) #350
+    top_cells = []
+    for pin_name, grad in gradient_list_sorted[:top_k]:
         inst_name = pin_name.split('/')[0]
-        # logger.info("inst_name %s", inst_name)
-        typename = rawdb.get_cell_type_name(inst_name)
-        # print type name
-        # logger.info(f"Type: {typename}")
-        if "NAND2" in typename:
-            found_inst = inst_name
-            found_type = typename
-            found_grad = grad
-            break  # 一旦找到第一個就停止
-        
+        top_cells.append((inst_name, grad))
+
     logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
     gputimer.update_timing_eval(node_pos)
     wns_before, tns_before = gputimer.report_timing_slack()[2:4]
-    logger.info(f"Timing before type switching: {wns_before}, {tns_before}")
-    if not found_inst:
-        logger.info("No NAND2 instance found")
-    else:
-        logger.info(f"First NAND2 found -> Instance: {found_inst}, Type: {found_type}, Gradient: {found_grad}")
-        #type switching
-        # input the cell type name
-        newtype_name = "NAND2x1p5_ASAP7_75t_L"
-        
-        rawdb.change_cell_type(found_inst, newtype_name, True)
-        gate_sizer.commit_timing_updates()
-        data = gate_sizer.refresh_gpdb_data(args, logger, device)
-        # get_init_density_map(rawdb, gpdb, data, args, logger)
-        # data.init_filler()  
+
+    logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
+
+    for inst_name, grad in top_cells:
+        if gate_sizer.increase_cell_size(inst_name) :
+            logger.info(f"Upsized {inst_name} with gradient {grad}")
+
+    gate_sizer.commit_timing_updates()
+    data = gate_sizer.refresh_gpdb_data(args, logger, device)
+    
+    
+
     gputimer.update_timing_eval(node_pos)
     wns_after, tns_after = gputimer.report_timing_slack()[2:4]
-    logger.info(f"Timing after type switching: {wns_after}, {tns_after}")
-    logger.info(f"Timing improvement: WNS:{wns_before - wns_after}, TNS:{tns_before - tns_after}")
-    
+    logger.info(f"Number of cells in design: {len(gradient_list)}")
+    logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
+    logger.info(f"Timing after cell switching: WNS: {wns_after}, TNS: {tns_after}")
+    logger.info(f"Timing improvement: WNS:{wns_after - wns_before}, TNS:{tns_after - tns_before}")
+
+    #calculate avg error
+    REPEATS = 10
+    _wns_l_list = []
+    _tns_l_list = []
+
+    for _i in range(REPEATS):
+        gputimer.update_timing_eval(node_pos)  # 單純呼叫，不用 CUDA
+        _wns_l, _tns_l = gputimer.report_timing_slack()[2:4]  # 只取 late 角
+        _wns_l_list.append(float(_wns_l))
+        _tns_l_list.append(float(_tns_l))
+
+    _mean_wns_l = sum(_wns_l_list) / REPEATS
+    _mean_tns_l = sum(_tns_l_list) / REPEATS
+
+    # 用 f-string，避免 % 格式化在自訂 logger 中失效
+    logger.info(f"Late-corner 10x mean: WNS_L={_mean_wns_l:.6f}, TNS_L={_mean_tns_l:.6f}")
+
+    # 逐次印「相對平均值的絕對誤差」
+    for _i in range(REPEATS):
+        _abs_err_wns = abs(_wns_l_list[_i] - _mean_wns_l)
+        _abs_err_tns = abs(_tns_l_list[_i] - _mean_tns_l)
+        logger.info(f"[late iter {_i:02d}] abs_err_vs_mean: "
+                    f"WNS_L={_abs_err_wns:.3e}, TNS_L={_abs_err_tns:.3e}")
+
+    # 上界參考
+    _max_abs_wns = max(abs(x - _mean_wns_l) for x in _wns_l_list)
+    _max_abs_tns = max(abs(x - _mean_tns_l) for x in _tns_l_list)
+    logger.info(f"Late-corner max abs_err_vs_mean over {REPEATS}: "
+                f"WNS_L={_max_abs_wns:.3e}, TNS_L={_max_abs_tns:.3e}")
+
     logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
     
     
