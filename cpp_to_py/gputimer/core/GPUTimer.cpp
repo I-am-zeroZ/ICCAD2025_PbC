@@ -199,6 +199,9 @@ torch::Tensor GPUTimer::report_pin_slack() {
     return pin_slacks.contiguous();
 }
 
+torch::Tensor GPUTimer::report_pin_at_LSE() { return timing_raw_db.pinAT_LSE; }
+torch::Tensor GPUTimer::report_pin_slack_grad() { return timing_raw_db.pinSlack_grad; }
+
 // void GPUTimer::update_endpoints() {
 //     pin_slacks = torch::zeros_like(timing_raw_db.pinAT, torch::dtype(torch::kFloat32).device(timing_raw_db.pinAT.device()));
 //     auto s1 = timing_raw_db.pinAT - timing_raw_db.pinRAT;

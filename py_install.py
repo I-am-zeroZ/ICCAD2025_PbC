@@ -3,6 +3,16 @@ import shutil
 import os
 # pyinstaller  --add-binary cpp_to_py/cpybin/libflute.so:. --add-binary cpp_to_py/cpybin/libxplace_common.so:. --add-binary /usr/lib/x86_64-linux-gnu/libxcb.so.1:. main.py
 
+def find_lib_files(path):
+    prefixes = ["libtbb", "libxcb.so.1"]
+    ret = []
+    for file in os.listdir(path):
+        for prefix in prefixes:
+            if file.startswith(prefix):
+                ret.append('--add-binary')
+                ret.append(os.path.join(path, file) + ':.')
+    return ret
+
 def find_tcl_files(path):
     ret = []
     # for root, dirs, files in os.walk(path):
@@ -33,8 +43,6 @@ pyinstaller_args = [
     'cpp_to_py/cpybin/libflute.so:.',
     '--add-binary',
     'cpp_to_py/cpybin/libxplace_common.so:.',
-    '--add-binary',
-    '/usr/lib/x86_64-linux-gnu/libxcb.so.1:.',
     '--add-data',
     'thirdparty/flute/POWV9.dat:thirdparty/flute',
     '--add-data',
@@ -49,7 +57,7 @@ tcls = find_tcl_files('cpp_to_py/common/lib/sdc')
 json_tcls = find_tcl_json_files('cpp_to_py/common/lib/sdc/json')
 pyinstaller_args += tcls
 pyinstaller_args += json_tcls
-
+pyinstaller_args += find_lib_files('/usr/lib/x86_64-linux-gnu')
 print("--------------------------------")
 print("pyinstaller_args:")
 print(pyinstaller_args)

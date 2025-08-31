@@ -59,7 +59,7 @@ find_package(CUDAToolkit)
 # set nvcc flags
 set(CUDA_USE_STATIC_CUDA_RUNTIME OFF)
 set(CMAKE_CUDA17_EXTENSION_COMPILE_OPTION "-std=c++17")
-list(APPEND BASIC_CUDA_FLAGS --compiler-options;-fPIC;-std=c++17)
+list(APPEND BASIC_CUDA_FLAGS --compiler-options;-fPIC;-std=c++17;-O3)
 list(APPEND BASIC_CUDA_FLAGS --expt-relaxed-constexpr) # suppress warning from pytorch
 message(STATUS "BASIC_CUDA_FLAGS: ${BASIC_CUDA_FLAGS}")
 add_compile_options(

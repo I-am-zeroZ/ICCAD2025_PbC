@@ -21,6 +21,8 @@
 #include <algorithm>
 #include <string>
 
+#include <omp.h>
+
 using namespace db;
 
 string validate_token(string& name) {
@@ -110,8 +112,9 @@ void Database::load() {
     }  else if (setting.LibFiles.size() > 0) {
         auto lib = std::make_shared<gt::CellLib>();
         if (lef_read) lib->rawdb = this;
-        for (auto libfile : setting.LibFiles) {
-            lib->read(libfile);
+        #pragma omp parallel for num_threads(setting.numThreads) schedule(dynamic) 
+        for (int i = 0; i < setting.LibFiles.size(); i++) {
+            lib->read(setting.LibFiles[i]);
         }
         lib->finish_read();
         cell_libs_[gt::MIN] = lib;

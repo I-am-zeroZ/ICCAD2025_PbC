@@ -421,12 +421,12 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     for i in range(max_num_iter):
         if not lg_rawdb.check(get_ori_scale_factor(data)):
             logger.error("Check failed in Abacus Legalization")
-            logger.info("Start running Greedy Legalization for final refinement (iter %d/%d)..." % (i, max_num_iter))
+            logger.info("Start running Greedy Legalization for final refinement (iter %d/%d)..." % (i+1, max_num_iter))
             gpudp.greedyLegalization(lg_rawdb, num_bins_x, num_bins_y, True)
             logger.info("Start checking...")
             if not lg_rawdb.check(get_ori_scale_factor(data)):
                 logger.error("Check failed in Greedy Legalization.")
-                logger.info("Start running Abacus Legalization for final refinement (iter %d/%d)..." % (i, max_num_iter))
+                logger.info("Start running Abacus Legalization for final refinement (iter %d/%d)..." % (i+1, max_num_iter))
                 gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
                 logger.info("Start checking...")
 
@@ -646,6 +646,7 @@ def external_detail_placement(input_file, data: PlaceData, args, logger, eval_mo
     dp_hpwl = -1
     top5overflow = -1
 
+    dp_displacement = torch.norm(abs(data.node_pos - data.ori_mov_node_pos))
     post_fix = None
     if data.dataset_format == "lefdef":
         post_fix = "def"
@@ -740,7 +741,7 @@ def external_detail_placement(input_file, data: PlaceData, args, logger, eval_mo
     else:
         logger.info("Finish external detailed placement. LG+DP Time: %.2f seconds" %
                         (dp_end_time - dp_start_time))
-        logger.info("After DP, HPWL: %.6E" % dp_hpwl)
+        logger.info("After DP, HPWL: %.6E | Displacement: %.6E" % (dp_hpwl, dp_displacement))
         logger.info("Write detail placement in %s" % dp_out_file)
     # del gpdb, rawdb
     # logger.info("Evaluating detail placement result...")
@@ -781,10 +782,13 @@ def default_detail_placement(node_pos, gpdb, rawdb, ps, data: PlaceData, args, l
     ))
     # Evaluate
     dp_hpwl = get_obj_hpwl(node_pos, data, args).item()
+    dp_displacement = 0
+    if args.global_placement:
+        dp_displacement = torch.norm(abs(node_pos - data.ori_node_pos))
     info = ("%d_dp" % (ps.iter + 1), dp_hpwl, data.design_name)
     if args.draw_placement:
         draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args)
-    logger.info("After DP, HPWL: %.6E" % dp_hpwl)
+    logger.info("After DP, HPWL: %.6E | Displacement: %.6E" % (dp_hpwl, dp_displacement))
 
     lg_time = lg_end_time - lg_start_time
     dp_time = dp_end_time - dp_start_time

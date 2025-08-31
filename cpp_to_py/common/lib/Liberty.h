@@ -14,9 +14,16 @@
 
 using std::optional;
 using std::string;
-using std::unordered_map;
 using std::variant;
 using std::vector;
+
+#ifdef USE_TBB
+#include <tbb/concurrent_unordered_map.h>
+template<typename T, typename U>
+using unordered_map = tbb::concurrent_unordered_map<T, U>;
+#else
+using std::unordered_map;
+#endif
 
 namespace db {
 class Database;
@@ -80,6 +87,8 @@ public:
     unordered_map<string, LibertyCell *> lib_cells_;
 
     unordered_map<string, vector<string>> lib_cells_base_type2sizes_; // AOI22x1_ASAP7_75t_L -> AOI22, ASAP7_75t_L
+    // Store BUS types
+    unordered_map<string, pair<int, int>> bus_types_; // <bus_name, <bit_from, bit_to>>
 
     LutTemplate *get_lut_template(const string &);
     LibertyCell *get_cell(const std::string &name);
@@ -90,10 +99,12 @@ public:
 public:
     LibertyCell *extractLibertyCell(token_iterator &, const token_iterator);
     LibertyPort *extractLibertyPort(token_iterator &, const token_iterator, LibertyCell *);
+    vector<LibertyPort*> extractLibertyBusPorts(token_iterator &, const token_iterator, LibertyCell*);
     TimingArc *extractTimingArc(token_iterator &, const token_iterator, LibertyPort *);
     std::optional<float> extract_operating_conditions(token_iterator &itr, const token_iterator end);
     LutTemplate *extract_lut_template(token_iterator &, const token_iterator);
     Lut *extract_lut(token_iterator &, const token_iterator);
+    void extract_bus_types(token_iterator &, const token_iterator);
 
     void apply_default_values();
     void uncomment(std::vector<char> &);

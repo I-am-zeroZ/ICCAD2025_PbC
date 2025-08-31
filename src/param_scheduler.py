@@ -87,6 +87,7 @@ class ParamScheduler:
             "precond_coef",
             "weighted_weight",
             "force_ratio",
+            "displacement",
         ]
         self.recorder = MetricRecorder(**{m: [] for m in self.metrics})
         # best solution
@@ -106,6 +107,7 @@ class ParamScheduler:
         self.density_weight_start = args.density_weight
         self.density_weight = args.density_weight
         self.density_weight_coef = args.density_weight_coef
+        self.displacement_weight = args.displacement_weight
         self.wa_coeff = args.wa_coeff
         self.base_gamma = args.wa_coeff * torch.sum(data.unit_len).item()
         self.wa_coeff_start = 10 * self.base_gamma
@@ -222,7 +224,7 @@ class ParamScheduler:
         self.best_metric_rollback = {"overflow": float("inf"), "hpwl": float("inf")}
         self.life = self.max_life
 
-    def push_metric(self, hpwl, overflow):
+    def push_metric(self, hpwl, overflow, displacement):
         metrics_dict = {
             "hpwl": hpwl,
             "overflow": overflow,
@@ -232,6 +234,7 @@ class ParamScheduler:
             "precond_coef": self.precond_coef,
             "weighted_weight": self.weighted_weight,
             "force_ratio": self.force_ratio,
+            "displacement": displacement,
         }
         self.recorder.push(**metrics_dict)
 
@@ -253,9 +256,9 @@ class ParamScheduler:
             if tns < self.best_metric_timing["tns"]:
                 self.best_metric_timing["tns"] = tns
 
-    def step(self, hpwl, overflow, node_pos, data):
+    def step(self, hpwl, overflow, displacement, node_pos, data):
         self.update_precond_weight(data)
-        self.push_metric(hpwl, overflow)
+        self.push_metric(hpwl, overflow, displacement)
         self.update_best_sol(node_pos)
         if self.skip_update is not None:
             # if self.density_weight > 0.1 and self.recorder.overflow[-2] < 0.5: # 2021 11 12 best

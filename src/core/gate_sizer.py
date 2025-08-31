@@ -75,6 +75,7 @@ class GateSizer:
         get_init_density_map(self.rawdb, self.gpdb, self.data, args, logger)
         self.data.init_filler()
 
+        self.data.ori_node_pos = self.data.node_pos.clone()
         return self.data  # Return the new data object
     
     def write_eco_commands(self, filename : str):

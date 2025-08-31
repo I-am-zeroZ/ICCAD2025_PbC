@@ -36,7 +36,7 @@ public:
     void update_rc_timing_flute(torch::Tensor node_lpos, bool record = false);
     void update_rc_timing_spef();
     void update_states();
-    void update_timing();
+    void update_timing(bool grad);
     void update_endpoints();
     
     // Gate sizing support
@@ -55,6 +55,9 @@ public:
     torch::Tensor report_pin_rat();
     torch::Tensor report_pin_slew();
     torch::Tensor report_pin_load();
+    // Gradient-related functions
+    torch::Tensor report_pin_at_LSE();
+    torch::Tensor report_pin_slack_grad();
 
     tuple<vector<int64_t>, vector<float>, vector<float>> report_path(int ep_idx = -1, int el = -1, bool verbose = false);
     vector<vector<int64_t>> report_K_path(int K, bool verbose = false);

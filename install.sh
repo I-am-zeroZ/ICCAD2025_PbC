@@ -1,5 +1,5 @@
 git config --global --add safe.directory $(pwd) && git config --global --add safe.directory $(pwd)/thirdparty/pybind11 && git submodule init && git submodule update
-apt update && DEBIAN_FRONTEND=noninteractive apt install -y bison flex tcl libcairo2-dev cmake
+apt update && DEBIAN_FRONTEND=noninteractive apt install -y bison flex tcl libcairo2-dev cmake libtbb-dev
 
 # Install graph-tool for INSTA
 mkdir -p download

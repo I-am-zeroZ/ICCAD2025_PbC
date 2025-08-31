@@ -54,6 +54,12 @@ def get_option():
     parser.add_argument('--enable_skip_update', type=str2bool, default=True, help='enable skip update')
     parser.add_argument('--enable_sample_force', type=str2bool, default=True, help='enable sample force')
     parser.add_argument("--mixed_size", type=str2bool, default=False, help="enable mixed size placement")
+    parser.add_argument("--visualize_optimization", type=str2bool, default=True, help="visualize optimization process")
+    parser.add_argument("--macro_fixed", type=str2bool, default=False, help="enable fixed macro placement")
+    # Incremental placement params
+    parser.add_argument('--init_method', type=str, choices=["randn_center", "randn_center_lxly", "incremental"], default="randn_center", help='initialization method')
+    parser.add_argument('--displacement_weight', type=float, default=0.0, help='the weight of displacement loss')
+    parser.add_argument('--displacement_weight_gamma', type=float, default=100.0, help='the gamma of displacement_weight')
 
     # global routing params
     parser.add_argument('--use_cell_inflate', type=str2bool, default=False, help='use cell inflation')
@@ -103,11 +109,18 @@ def get_option():
 
     # placement output
     parser.add_argument('--draw_placement', type=str2bool, default=False, help='draw placement') 
+    parser.add_argument('--draw_placement_format', type=str, choices=["png", "pdf", "svg", "eps"], default="png", help='draw placement format')
     parser.add_argument('--write_placement', type=str2bool, default=True, help='write placement result') 
     parser.add_argument('--write_placement_format', type=str, default="", help='write placement result format') 
     parser.add_argument('--write_global_placement', type=str2bool, default=False, help='write global placement result') 
     parser.add_argument('--output_dir', type=str, default="output", help='output directory') 
     parser.add_argument('--output_prefix', type=str, default="placement", help='prefix of placement output file') 
+
+    # ICCAD 2025 weighted placement params
+    parser.add_argument('--iccad2025_eval', type=str2bool, default=False, help='perform iccad2025 evaluation')
+    parser.add_argument('--iccad2025_eval_tns', type=float, default=None, help='iccad2025 evaluation alpha: TNS weight')
+    parser.add_argument('--iccad2025_eval_power', type=float, default=None, help='iccad2025 evaluation beta: Power weight')
+    parser.add_argument('--iccad2025_eval_hpwl', type=float, default=None, help='iccad2025 evaluation gamma: HPWL weight')
 
 
     args = parser.parse_args()
@@ -136,6 +149,30 @@ def get_option():
 def main():
     args = get_option()
     logger = setup_logger(args, sys.argv)
+
+    if args.iccad2025_eval:
+        if args.iccad2025_eval_tns is None:
+            logger.warning("iccad2025_eval_tns is not set, using default value 1.0")
+            args.iccad2025_eval_tns = 1.0
+        if args.iccad2025_eval_power is None:
+            logger.warning("iccad2025_eval_power is not set, using default value 1.0")
+            args.iccad2025_eval_power = 1.0
+        if args.iccad2025_eval_hpwl is None:
+            logger.warning("iccad2025_eval_hpwl is not set, using default value 1.0")
+            args.iccad2025_eval_hpwl = 1.0
+        # if args.timing_opt is False:
+        #     args.timing_opt = True
+        #     logger.warning("timing_opt is not set, using default value True for ICCAD 2025 evaluation")
+        # if args.init_method != "incremental":
+        #     logger.warning("init_method is not set, using default value 'incremental' for ICCAD 2025 evaluation")
+        #     args.init_method = "incremental"
+
+    # [IMPORTANT] Uncomment this to skip global placement for some designs
+    # **Currently the test case "ariane" performs bad in Xplace**
+    # skip_gp_designs = ["ariane"]
+    # if args.design_name in skip_gp_designs:
+    #     args.global_placement = False
+    #     logger.warning("Skipping global placement for design: {}".format(args.design_name))
 
     set_random_seed(args)
     Flute.register(args.num_threads)

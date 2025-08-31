@@ -639,12 +639,17 @@ void update_timing_cuda(index_type *level_list,
                         float clock_period,
                         GPULutAllocator *d_allocator,
                         int num_pins,
+                        int num_arcs,
                         bool deterministic,
+                        bool gradient,
                         void *void_stream_sta,
                         void *void_stream_sta_LSE,
                         vector<std::string> pin_names) {
-    cudaMemset(pinAT_LSE, 0, num_pins * 2 * sizeof(float));
-    cudaMemset(pinSlack_grad, 0, num_pins * 2 * sizeof(float));
+    if (gradient) {
+        cudaMemset(pinAT_LSE, 0, num_pins * 2 * sizeof(float));
+        cudaMemset(pinAT_LSE_weight, 0, num_arcs * 2 * sizeof(float));
+        cudaMemset(pinSlack_grad, 0, num_pins * 2 * sizeof(float));
+    }
     int event_stride = 10;
     // create two cuda events
     cudaStream_t stream_sta = static_cast<cudaStream_t>(void_stream_sta);
@@ -688,7 +693,7 @@ void update_timing_cuda(index_type *level_list,
                                                     clock_period,
                                                     d_allocator);
         // create event for each level
-        if (i % event_stride == 0 || i == 1 || i == level_list_end_cpu.size() - 2) {
+        if (gradient && i % event_stride == 0 || i == 1 || i == level_list_end_cpu.size() - 2) {
             event_ptr_list.emplace_back(new cudaEvent_t);
             cudaEventCreate(event_ptr_list.back());
             event_sta.push({max(1,i-event_stride), *event_ptr_list.back()});
@@ -729,7 +734,7 @@ void update_timing_cuda(index_type *level_list,
                                                                                 num_pins_level,
                                                                                 clock_period,
                                                                                 d_allocator);
-        if (i % event_stride == 0 || i == level_list_end_cpu.size() - 3 || i == 0) {
+        if (gradient && (i % event_stride == 0 || i == level_list_end_cpu.size() - 3 || i == 0)) {
             event_ptr_list.emplace_back(new cudaEvent_t);
             cudaEventCreate(event_ptr_list.back());
             event_sta_back.push({min(i+event_stride, (int)level_list_end_cpu.size() - 3), *event_ptr_list.back()});
@@ -737,66 +742,68 @@ void update_timing_cuda(index_type *level_list,
         }
     }
 
-    for (int i = 1; i < level_list_end_cpu.size() - 1; i++) {
-        int num_pins_level = level_list_end_cpu[i + 1] - level_list_end_cpu[i];
-        index_type level_start_offset = level_list_end_cpu[i];
-        // printf("==== level %d ======= %d \n", i, num_pins_level);
-        int threads_per_pin = THREADS_PER_PIN_LSE;
-        int threads_per_block = THREADS_PER_BLOCK;
-        int z_threads = threads_per_block / (2 * threads_per_pin);
-        dim3 block(2, threads_per_pin, z_threads);
-        int num_blocks = (num_pins_level + z_threads - 1) / z_threads;
-        while (!event_sta.empty() && i >= event_sta.front().first) {
-            cudaStreamWaitEvent(stream_sta_LSE, event_sta.front().second);
-            event_sta.pop();
-        }
-        propagatePinLSE<<<num_blocks, block, 0, stream_sta_LSE>>>(level_list,
-                                                pin_backward_arc_list_end,
-                                                pin_backward_arc_list,
-                                                timing_arc_from_pin_id,
-                                                arc_types,
-                                                pinSlew,
-                                                pinLoad,
-                                                pinImpulse,
-                                                pinRootDelay,
-                                                pinAt,
-                                                pinRat,
-                                                testRelatedAT,
-                                                testRAT,
-                                                testConstraint,
-                                                arcDelay,
-                                                pinAT_LSE,
-                                                pinAT_LSE_weight,
-                                                pinSlack_grad,
-                                                timing_arc_id_map,
-                                                level_start_offset,
-                                                num_pins_level);
-    }
-    for (int i = level_list_end_cpu.size() - 3; i >= 0; i--) {
-        int num_pins_level = level_list_end_cpu[i + 1] - level_list_end_cpu[i];
-        index_type level_start_offset = level_list_end_cpu[i];
-        // printf("==== level %d ======= %d \n", i, num_pins_level);
-        int threads_per_pin = THREADS_PER_PIN_LSE;
-        int threads_per_block = THREADS_PER_BLOCK;
-        int z_threads = threads_per_block / (2 * threads_per_pin);
-        dim3 block(2, threads_per_pin, z_threads);
-        int num_blocks = (num_pins_level + z_threads - 1) / z_threads;
-        while (!event_sta_back.empty() && i <= event_sta_back.front().first) {
-            cudaStreamWaitEvent(stream_sta_LSE, event_sta_back.front().second);
-            event_sta_back.pop();
-        }
-        propagatePinBackLSE<<<num_blocks, block, 0, stream_sta_LSE>>>(level_list,
-                                                    pin_forward_arc_list_end,
-                                                    pin_forward_arc_list,
-                                                    timing_arc_to_pin_id,
+    if (gradient) {
+        for (int i = 1; i < level_list_end_cpu.size() - 1; i++) {
+            int num_pins_level = level_list_end_cpu[i + 1] - level_list_end_cpu[i];
+            index_type level_start_offset = level_list_end_cpu[i];
+            // printf("==== level %d ======= %d \n", i, num_pins_level);
+            int threads_per_pin = THREADS_PER_PIN_LSE;
+            int threads_per_block = THREADS_PER_BLOCK;
+            int z_threads = threads_per_block / (2 * threads_per_pin);
+            dim3 block(2, threads_per_pin, z_threads);
+            int num_blocks = (num_pins_level + z_threads - 1) / z_threads;
+            while (!event_sta.empty() && i >= event_sta.front().first) {
+                cudaStreamWaitEvent(stream_sta_LSE, event_sta.front().second);
+                event_sta.pop();
+            }
+            propagatePinLSE<<<num_blocks, block, 0, stream_sta_LSE>>>(level_list,
+                                                    pin_backward_arc_list_end,
+                                                    pin_backward_arc_list,
+                                                    timing_arc_from_pin_id,
                                                     arc_types,
+                                                    pinSlew,
+                                                    pinLoad,
+                                                    pinImpulse,
+                                                    pinRootDelay,
                                                     pinAt,
                                                     pinRat,
+                                                    testRelatedAT,
+                                                    testRAT,
+                                                    testConstraint,
+                                                    arcDelay,
                                                     pinAT_LSE,
                                                     pinAT_LSE_weight,
                                                     pinSlack_grad,
+                                                    timing_arc_id_map,
                                                     level_start_offset,
                                                     num_pins_level);
+        }
+        for (int i = level_list_end_cpu.size() - 3; i >= 0; i--) {
+            int num_pins_level = level_list_end_cpu[i + 1] - level_list_end_cpu[i];
+            index_type level_start_offset = level_list_end_cpu[i];
+            // printf("==== level %d ======= %d \n", i, num_pins_level);
+            int threads_per_pin = THREADS_PER_PIN_LSE;
+            int threads_per_block = THREADS_PER_BLOCK;
+            int z_threads = threads_per_block / (2 * threads_per_pin);
+            dim3 block(2, threads_per_pin, z_threads);
+            int num_blocks = (num_pins_level + z_threads - 1) / z_threads;
+            while (!event_sta_back.empty() && i <= event_sta_back.front().first) {
+                cudaStreamWaitEvent(stream_sta_LSE, event_sta_back.front().second);
+                event_sta_back.pop();
+            }
+            propagatePinBackLSE<<<num_blocks, block, 0, stream_sta_LSE>>>(level_list,
+                                                        pin_forward_arc_list_end,
+                                                        pin_forward_arc_list,
+                                                        timing_arc_to_pin_id,
+                                                        arc_types,
+                                                        pinAt,
+                                                        pinRat,
+                                                        pinAT_LSE,
+                                                        pinAT_LSE_weight,
+                                                        pinSlack_grad,
+                                                        level_start_offset,
+                                                        num_pins_level);
+        }
     }
     cudaDeviceSynchronize();
 

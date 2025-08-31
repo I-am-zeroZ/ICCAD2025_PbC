@@ -1,4 +1,5 @@
 import torch
+from utils import *
 from .param_scheduler import ParamScheduler
 from .core import merged_wl_loss_grad, merged_wl_loss_grad_timing
 
@@ -11,6 +12,7 @@ def apply_precond(mov_node_pos: torch.Tensor, ps: ParamScheduler, args):
 
 def calc_obj_and_grad(
     mov_node_pos,
+    logger=None,
     constraint_fn=None,
     route_fn=None,
     mov_node_size=None,
@@ -83,11 +85,43 @@ def calc_obj_and_grad(
             )
             mov_node_pos.grad += node_grad_by_density * ps.density_weight
 
+        # incremental displacement cost
+        displacement = torch.norm(abs(mov_node_pos[mov_lhs:mov_rhs] - data.ori_mov_node_pos[mov_lhs:mov_rhs]))
+        # logger.info(f"Displacement in calc_obj_&_grad: {displacement.item()}")
+        
+        # Weighted displacement gradient
+        # original formulation:
+        # grad = torch.zeros_like(x_new)
+        # grad[x_new > x_original] = 1
+        # grad[x_new < x_original] = -1
+        def weighted_displacement_grad(x_new, x_original, gamma):
+            # Compute displacement delta
+            delta = x_new - x_original
+            
+            # For each coordinate dimension, apply weighted average formulation
+            # This creates a smooth approximation of the sign function
+            inv_gamma = 1.0 / gamma
+            
+            # Use numerically stable computation to avoid overflow
+            # Instead of computing exp(x) and exp(-x) directly, use tanh which is more stable
+            # tanh(x) = (exp(x) - exp(-x)) / (exp(x) + exp(-x))
+            # This is equivalent to our original formulation but numerically stable
+            scaled_delta = delta * inv_gamma
+            
+            # Use torch.tanh for numerical stability
+            grad = torch.tanh(scaled_delta)
+            return grad
+            
+        dis_grad = weighted_displacement_grad(mov_node_pos[mov_lhs:mov_rhs], 
+                                                      data.ori_mov_node_pos[mov_lhs:mov_rhs], 
+                                                      args.displacement_weight_gamma)
+        mov_node_pos.grad[mov_lhs:mov_rhs] += dis_grad * ps.displacement_weight
+
         if ps.zero_macro_grad:
             mov_node_pos.grad[mov_lhs:mov_rhs].masked_fill_(data.is_mov_macro[mov_lhs:mov_rhs].unsqueeze(1), 0)
-
+            
         grad = apply_precond(mov_node_pos, ps, args)
-        loss = wl_loss + ps.density_weight * density_loss
+        loss = wl_loss + ps.density_weight * density_loss + ps.displacement_weight * displacement
 
     return loss, grad
 

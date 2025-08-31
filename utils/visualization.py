@@ -9,7 +9,8 @@ import logging
 matplotlib_logger = logging.getLogger("matplotlib")
 matplotlib_logger.setLevel(logging.INFO)
 
-
+# This function is deprecated. Use draw_fig_with_cairo_cpp instead.
+"""
 def draw_fig_with_cairo(
     mov_node_pos,
     mov_node_size,
@@ -25,7 +26,7 @@ def draw_fig_with_cairo(
     import cairocffi as cairo
 
     iteration, hpwl, design_name = info
-    filename = "%s_iter%s.png" % (design_name, iteration)
+    filename = "%s_iter%s.png" % (design_name, iteration, args.draw_placement_format)
     res_root = os.path.join(args.result_dir, args.exp_id)
     png_path = os.path.join(res_root, args.eval_dir, filename)
     if not os.path.exists(os.path.dirname(png_path)):
@@ -94,7 +95,7 @@ def draw_fig_with_cairo(
             ctx.set_source_rgba(0.082, 0.176, 0.208, 0.33)
             ctx.fill()
     surface.write_to_png(png_path)
-
+"""
 
 def draw_fig_with_cairo_cpp(node_pos, node_size, data, info, args, base_size=2048):
     from cpp_to_py import draw_placement
@@ -111,7 +112,7 @@ def draw_fig_with_cairo_cpp(node_pos, node_size, data, info, args, base_size=204
     node_name: List[str] = ["%d" % i for i in range(node_pos.shape[0])]
 
     iteration, hpwl, design_name = info
-    filename = "%s_iter%s.png" % (design_name, iteration)
+    filename = "%s_iter%s.%s" % (design_name, iteration, args.draw_placement_format)
     res_root = os.path.join(args.result_dir, args.exp_id)
     png_path: str = os.path.join(res_root, args.eval_dir, filename)
     if not os.path.exists(os.path.dirname(png_path)):

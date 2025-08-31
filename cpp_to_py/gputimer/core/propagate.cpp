@@ -34,13 +34,15 @@ void update_timing_cuda(index_type *level_list,
                         float clock_period,
                         GPULutAllocator *d_allocator,
                         int num_pins,
+                        int num_arcs,
                         bool deterministic,
+                        bool gradient,
                         void *void_stream_sta,
                         void *void_stream_sta_LSE,
                         vector<std::string> pin_names);
 
 
-void GPUTimer::update_timing() {
+void GPUTimer::update_timing(bool grad) {
     // timing_arc_from_pin_id and timing_arc_to_pin_id contains indexes for pin_names
     // src pin names and sink pin names can be accessed by pin_names[index]
     // Notes for clock latency integration into update_timing:
@@ -76,7 +78,9 @@ void GPUTimer::update_timing() {
                        clock_period,
                        d_allocator,
                        num_pins,
+                       num_arcs,
                        true,
+                       grad,
                        stream_sta,
                        stream_sta_LSE,
                        gtdb.pin_names);
