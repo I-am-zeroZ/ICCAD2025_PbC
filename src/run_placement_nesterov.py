@@ -168,29 +168,29 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
             timing_metrics = gputimer.report_timing_slack()
             wns_early, tns_early, wns_late, tns_late = timing_metrics
 
-            # gate sizing, experimental feature for testing
-            if gate_sizer is not None and iteration % 100 == 0:
-                # Get timing slack
-                print(f"Before commit, WNS: {timing_metrics[2]}")
-                logger.info(f"Before commit, WNS: {timing_metrics[2]}")
-                before_tns_l = float(timing_metrics[3])  # late TNS
-                threashold = timing_metrics[2] * 1.1
-                slacks = gputimer.report_pin_slack().cpu()
-                cell_slack_pairs = [(data.node_id2node_name[i], min(slacks[i][2], slacks[i][3])) for i in range(mov_lhs, mov_rhs)]
-                # gate_sizer.adaptive_sizing_by_slack(cell_slack_pairs, -1e8, 100, auto_commit=True)
-                # random select 10 cells to optimize
-                # random_cells = random.sample(range(mov_lhs, mov_rhs), 10)
-                # for cell_id in random_cells:
-                #     cell_name = data.node_id2node_name[cell_id]
-                #     gate_sizer.increase_cell_size(cell_name)
-                gate_sizer.commit_timing_updates()
-                gate_sizer.refresh_gpdb_data(args, logger, device)
-                gputimer.update_timing(node_pos)
-                print(f"After commit, WNS: {gputimer.report_timing_slack()[2]}")
-                logger.info(f"After commit, WNS: {gputimer.report_timing_slack()[2]}")
-                after_tns_l = float(gputimer.report_timing_slack()[3])
-                logger.info(f"before commit TNS: {before_tns_l}, after commit TNS: {after_tns_l}")
-                logger.info(f"TNS improvement: {after_tns_l - before_tns_l}")
+            # # gate sizing, experimental feature for testing
+            # if gate_sizer is not None and iteration % 100 == 0:
+            #     # Get timing slack
+            #     print(f"Before commit, WNS: {timing_metrics[2]}")
+            #     logger.info(f"Before commit, WNS: {timing_metrics[2]}")
+            #     before_tns_l = float(timing_metrics[3])  # late TNS
+            #     threashold = timing_metrics[2] * 1.1
+            #     slacks = gputimer.report_pin_slack().cpu()
+            #     cell_slack_pairs = [(data.node_id2node_name[i], min(slacks[i][2], slacks[i][3])) for i in range(mov_lhs, mov_rhs)]
+            #     # gate_sizer.adaptive_sizing_by_slack(cell_slack_pairs, -1e8, 100, auto_commit=True)
+            #     # random select 10 cells to optimize
+            #     # random_cells = random.sample(range(mov_lhs, mov_rhs), 10)
+            #     # for cell_id in random_cells:
+            #     #     cell_name = data.node_id2node_name[cell_id]
+            #     #     gate_sizer.increase_cell_size(cell_name)
+            #     gate_sizer.commit_timing_updates()
+            #     gate_sizer.refresh_gpdb_data(args, logger, device)
+            #     gputimer.update_timing(node_pos)
+            #     print(f"After commit, WNS: {gputimer.report_timing_slack()[2]}")
+            #     logger.info(f"After commit, WNS: {gputimer.report_timing_slack()[2]}")
+            #     after_tns_l = float(gputimer.report_timing_slack()[3])
+            #     logger.info(f"before commit TNS: {before_tns_l}, after commit TNS: {after_tns_l}")
+            #     logger.info(f"TNS improvement: {after_tns_l - before_tns_l}")
 
             ps.push_timing_sol(timing_metrics, hpwl, overflow, mov_node_pos)
             
