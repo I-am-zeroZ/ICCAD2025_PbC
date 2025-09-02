@@ -33,9 +33,9 @@
     =========================================================
     ```
 
-5. Deploy Xplace for production use (ICCAD contest submission):
+5. Deploy Xplace for production use (ICCAD 2025 contest's submission):
     ```
-    bash deploy.sh <path-to-ASAP7>
+    bash iccad2025_scripts/deploy.sh <path-to-ASAP7>
     ```
     The file `solution.tar.gz` will be generated under the project's root directory, and the structure of the solution directory is:
     ```
@@ -50,7 +50,10 @@
 
     4 directories, 3 files
     ```
-
+6. To verify that the deployed version executes correctly, use:
+   ```bash
+   bash iccad2025_scripts/docker_exe_script.sh <Absolute path to solution dir>
+   ```
 
 ## 
 Xplace: An Extremely Fast and Extensible Global Placement Framework from https://github.com/cuhk-eda/Xplace.
