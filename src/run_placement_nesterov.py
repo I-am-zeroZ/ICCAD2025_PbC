@@ -626,6 +626,7 @@ def run_placement_main_nesterov(args, logger):
 
             gate_sizer.commit_timing_updates()
             data = gate_sizer.refresh_gpdb_data(args, logger, device)
+            data.gputimer = gputimer
             
             
 
