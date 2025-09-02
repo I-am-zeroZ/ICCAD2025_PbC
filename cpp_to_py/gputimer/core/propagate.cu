@@ -21,7 +21,7 @@ __device__ float atomicMax(float *const addr, const float val) {
   unsigned int old = *addr_as_ui, assumed;
   do {
     assumed = old;
-    if (__uint_as_float(assumed) >= val) break;
+    if (!isnan(__uint_as_float(assumed)) && __uint_as_float(assumed) >= val) break;
     old = atomicCAS(addr_as_ui, assumed, __float_as_uint(val));
   } while (assumed != old);
   return __uint_as_float(old);
@@ -33,7 +33,7 @@ __device__ float atomicMin(float *const addr, const float val) {
   unsigned int old = *addr_as_ui, assumed;
   do {
     assumed = old;
-    if (__uint_as_float(assumed) <= val) break;
+    if (!isnan(__uint_as_float(assumed)) && __uint_as_float(assumed) <= val) break;
     old = atomicCAS(addr_as_ui, assumed, __float_as_uint(val));
   } while (assumed != old);
   return __uint_as_float(old);
@@ -72,9 +72,9 @@ __device__ void propagateSlew(index_type arc_id,
         // if (isnan(pinSlew[to_pin_id * NUM_ATTR + tel_rf]) || ((pinSlew[to_pin_id * NUM_ATTR + tel_rf] > so) ^ el)) {
         //     atomicExch(&pinSlew[to_pin_id * NUM_ATTR + tel_rf], so);
         // }
-        if (isnan(pinSlew[to_pin_id * NUM_ATTR + tel_rf])) {
-            pinSlew[to_pin_id * NUM_ATTR + tel_rf] = so;
-        }
+        // if (isnan(pinSlew[to_pin_id * NUM_ATTR + tel_rf])) {
+        //     pinSlew[to_pin_id * NUM_ATTR + tel_rf] = so;
+        // }
         if (el & 1) {
             atomicMax(&pinSlew[to_pin_id * NUM_ATTR + tel_rf], so);
         } else {
@@ -141,21 +141,26 @@ __device__ void propagateAT(index_type arc_id,
     //     at_prefix_arc[to_pin_id * NUM_ATTR + tel_rf] = arc_id;
     //     at_prefix_attr[to_pin_id * NUM_ATTR + tel_rf] = fel_rf;
     // }
-    if (isnan(pinAt[to_pin_id * NUM_ATTR + tel_rf])) {
-        pinAt[to_pin_id * NUM_ATTR + tel_rf] = at;
-        at_prefix_pin[to_pin_id * NUM_ATTR + tel_rf] = from_pin_id;
-        at_prefix_arc[to_pin_id * NUM_ATTR + tel_rf] = arc_id;
-        at_prefix_attr[to_pin_id * NUM_ATTR + tel_rf] = fel_rf;
-    }
+    // if (isnan(pinAt[to_pin_id * NUM_ATTR + tel_rf])) {
+    //     pinAt[to_pin_id * NUM_ATTR + tel_rf] = at;
+    //     at_prefix_pin[to_pin_id * NUM_ATTR + tel_rf] = from_pin_id;
+    //     at_prefix_arc[to_pin_id * NUM_ATTR + tel_rf] = arc_id;
+    //     at_prefix_attr[to_pin_id * NUM_ATTR + tel_rf] = fel_rf;
+    // }
+    double re;
     if (el & 1) {
-        double re = atomicMax(&pinAt[to_pin_id * NUM_ATTR + tel_rf], at);
+        re = atomicMax(&pinAt[to_pin_id * NUM_ATTR + tel_rf], at);
+    } else {
+        re = atomicMin(&pinAt[to_pin_id * NUM_ATTR + tel_rf], at);
+    }
+    __syncthreads();
+    if (el & 1) {
         if (re <= at) {
             at_prefix_pin[to_pin_id * NUM_ATTR + tel_rf] = from_pin_id;
             at_prefix_arc[to_pin_id * NUM_ATTR + tel_rf] = arc_id;
             at_prefix_attr[to_pin_id * NUM_ATTR + tel_rf] = fel_rf;
         }
     } else {
-        double re = atomicMin(&pinAt[to_pin_id * NUM_ATTR + tel_rf], at);
         if (re >= at) {
             at_prefix_pin[to_pin_id * NUM_ATTR + tel_rf] = from_pin_id;
             at_prefix_arc[to_pin_id * NUM_ATTR + tel_rf] = arc_id;
