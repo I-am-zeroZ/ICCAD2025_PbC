@@ -41,7 +41,7 @@ ln -s $FILE_DIR/$DESIGN_PATH $DIR
 
 EXP_ID=${DESIGN_NAME}_eval
 # Run ASAP7
-./main/main --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --timing_freq 5 --noise_ratio 0.0 --init_method incremental --displacement_weight 1e-2 --iccad2025_eval True --iccad2025_eval_tns $TIMING_WEIGHT --iccad2025_eval_power $POWER_WEIGHT --iccad2025_eval_hpwl $HPWL_WEIGHT --macro_fixed True --visualize_optimization False
+./main/main --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --timing_freq 1 --noise_ratio 0.0 --init_method incremental --displacement_weight 1e-2 --iccad2025_eval True --iccad2025_eval_tns $TIMING_WEIGHT --iccad2025_eval_power $POWER_WEIGHT --iccad2025_eval_hpwl $HPWL_WEIGHT --macro_fixed True --visualize_optimization False
 
 
 cp result/${EXP_ID}/output/placement_${DESIGN_NAME}_dp.def ./${DESIGN_NAME}.sol.def
