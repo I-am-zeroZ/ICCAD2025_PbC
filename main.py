@@ -117,6 +117,7 @@ def get_option():
     parser.add_argument('--iccad2025_eval_tns', type=float, default=None, help='iccad2025 evaluation alpha: TNS weight')
     parser.add_argument('--iccad2025_eval_power', type=float, default=None, help='iccad2025 evaluation beta: Power weight')
     parser.add_argument('--iccad2025_eval_hpwl', type=float, default=None, help='iccad2025 evaluation gamma: HPWL weight')
+    parser.add_argument('--iccad2025_skip_gp_hpwl_threshold', type=float, default=None, help='iccad2025 evaluation: skip gp for designs with macros and if HPWL/tns < threshold')
 
 
     args = parser.parse_args()

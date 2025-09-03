@@ -852,6 +852,10 @@ class PlaceData(object):
         if self.num_movable_macros == 0 and args.mixed_size:
             logger.warning("#MovMacros is 0. Turn off mixed size mode.")
             args.mixed_size = False
+
+        if args.include_macros and args.iccad2025_skip_gp_hpwl_threshold is not None and ((args.iccad2025_eval_hpwl / args.iccad2025_eval_tns) < args.iccad2025_skip_gp_hpwl_threshold):
+            logger.info("Skip global placement for ICCAD 2025 evaluation, HPWL/TNS %.4f < %.4f" % ((args.iccad2025_eval_hpwl / args.iccad2025_eval_tns), args.iccad2025_skip_gp_hpwl_threshold))
+            args.global_placement = False
         return self
 
     def preprocess(self):
