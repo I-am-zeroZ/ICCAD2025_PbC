@@ -13,7 +13,7 @@ TIMING_WEIGHT=1.0
 POWER_WEIGHT=1.0
 HPWL_WEIGHT=1.0
 
-SKIP_GP_HPWL_THRESHOLD=38
+SKIP_GP_HPWL_THRESHOLD=849
 
 # Copy to desired location
 # if DIR exists, remove it
