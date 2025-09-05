@@ -23,6 +23,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
     node_pos, iteration = data.node_pos, 0
     hpwl, overflow, _ = evaluate_placement(node_pos, init_density_map, ps, data, args, cal_displacement=False)
     hpwl, overflow = hpwl.item(), overflow.item()
+    init_hpwl=hpwl
     info = ("_init", hpwl, data.design_name)
     if args.draw_placement:
         logger.info("Plotting input solution...")
@@ -34,7 +35,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
                     "placement solution is already placed globally.")
         
         gp_hpwl, overflow, gp_time, gp_per_iter = hpwl, overflow, 0, -1
-        return node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter
+        return node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter, init_hpwl
 
     device = data.device
     mov_lhs, mov_rhs = data.movable_index
@@ -474,7 +475,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
     gp_time = gp_end_time - gp_start_time
     iteration += 1 # increase 1 For DP drawing
 
-    return node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter
+    return node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter, init_hpwl
 
 
 def run_placement_main_nesterov(args, logger):
@@ -582,16 +583,97 @@ def run_placement_main_nesterov(args, logger):
             wns_early, tns_early, wns_late, tns_late = gputimer.report_timing_slack()
             logger.info("early WNS/TNS: %.4f/%.4f (ns) | late WNS/TNS: %.4f/%.4f (ns)" % (wns_early, tns_early, wns_late, tns_late))
             return wns_early, tns_early, wns_late, tns_late
-        if args.gate_sizing:
+        
+        if args.gate_sizing :
             data.gate_sizer = GateSizer(rawdb, gpdb, data, gputimer)
             logger.info("Gate sizing is enabled, using GateSizer for gate sizing")
             gate_sizer = data.gate_sizer
+        
+            cell_arcs_df, net_arcs_df = gputimer.get_arc_df()
+            success = insta.update_placement(cell_arcs_df, net_arcs_df)
+            if not success:
+                logger.error("INSTA placement update failed")
+                return None
+            insta.do_diff_propagation(plot=False)
+            (-insta.tns).backward()
+            insta.do_extract_arc_grads()
             
-    # for buffering: update gpdb, rawdb, gputimer, node_pos(?)
+            node_pos=data.node_pos
+            
+            gradient_list = []
+            for inst_name, grad in insta.outPinName_2_stageGrad.items():
+                gradient_list.append((inst_name, grad))
+
+            gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1], reverse=True)
+            #log how many cell in design
+            logger.info(f"Number of cells in design: {len(gradient_list)}")
+
+            # increase the size of cells with top gradients
+            top_k = round(len(gradient_list)*0.005) #350
+            top_k= round(len(gradient_list)*0.0025)
+            top_k =0
+            top_cells = []
+            for pin_name, grad in gradient_list_sorted[:top_k]:
+                inst_name = pin_name.split('/')[0]
+                top_cells.append((inst_name, grad))
+
+            logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
+            gputimer.update_timing_eval(node_pos)
+            wns_before, tns_before = gputimer.report_timing_slack()[2:4]
+
+            logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
+
+            for inst_name, grad in top_cells:
+                if gate_sizer.increase_cell_size(inst_name) :
+                    logger.info(f"Upsized {inst_name} with gradient {grad}")
+
+            gate_sizer.commit_timing_updates()
+            data = gate_sizer.refresh_gpdb_data(args, logger, device)
+
+            data.gputimer = gputimer
+            
+            
+
+            gputimer.update_timing_eval(node_pos)
+            wns_after, tns_after = gputimer.report_timing_slack()[2:4]
+            logger.info(f"Number of cells in design: {len(gradient_list)}")
+            logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
+            logger.info(f"Timing after cell switching: WNS: {wns_after}, TNS: {tns_after}")
+            logger.info(f"Timing improvement: WNS:{wns_after - wns_before}, TNS:{tns_after - tns_before}")
+
+        
+
+            
+    # === Rebuild all deps after pre-GP gate sizing ECO ===
+    # 1) 以最新 cell 尺寸/面積重建密度地圖與 filler
+    get_init_density_map(rawdb, gpdb, data, args, logger)
+    data.init_filler()
+
+    # 2) 以最新 data 重新建立 ParamScheduler
+    ps = ParamScheduler(data, args, logger)
+
+    # 3) 以最新 data/gpdb 重建 GPUTimer，避免沿用舊指標/快取
+    if 'gputimer' in locals() and gputimer is not None:
+        del gputimer
+    gputimer = GPUTimer(data, rawdb, gpdb, params, args)
+    data.gputimer = gputimer
+
+    # 4) 先建立 timing 內部狀態（避免第一次 eval/margin 不穩）
+    try:
+        node_pos_current = node_pos  # 若你有在上面維護 node_pos
+    except NameError:
+        node_pos_current = data.node_pos.clone()
+    gputimer.update_timing(node_pos_current)
+
+    # （可選）列印一次 timing 作 sanity check
+    wns_e, tns_e, wns_l, tns_l = gputimer.report_timing_slack()
+    logger.info(f"[post-preGP-sz rebuild] early WNS/TNS={wns_e:.4f}/{tns_e:.4f} | late WNS/TNS={wns_l:.4f}/{tns_l:.4f}")
+    # === End rebuild ===
+
             
     logger.info("gp start")
     # global placement
-    node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter = global_placement_main(
+    node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter, init_hpwl = global_placement_main(
         gpdb, rawdb, ps, data, args, logger, params, gputimer, gate_sizer
     )
     if args.timing_opt:
@@ -617,72 +699,47 @@ def run_placement_main_nesterov(args, logger):
     #         # print("\n")
     #         logger.info("\n")
 
-    gradient_list = []
-    for inst_name, grad in insta.outPinName_2_stageGrad.items():
-        gradient_list.append((inst_name, grad))
+    if args.gate_sizing:
+        
+        gradient_list = []
+        for inst_name, grad in insta.outPinName_2_stageGrad.items():
+            gradient_list.append((inst_name, grad))
 
-    gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1], reverse=True)
-    #log how many cell in design
-    logger.info(f"Number of cells in design: {len(gradient_list)}")
+        gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1], reverse=True)
+        #log how many cell in design
+        logger.info(f"Number of cells in design: {len(gradient_list)}")
 
-    # increase the size of cells with top gradients
-    top_k = round(len(gradient_list)*0.085) #350
-    top_cells = []
-    for pin_name, grad in gradient_list_sorted[:top_k]:
-        inst_name = pin_name.split('/')[0]
-        top_cells.append((inst_name, grad))
+        # increase the size of cells with top gradients
+        top_k = round(len(gradient_list)*0.005) #350
+        top_k= round(len(gradient_list)*0.0025)
+        top_k =0
+        top_cells = []
+        for pin_name, grad in gradient_list_sorted[:top_k]:
+            inst_name = pin_name.split('/')[0]
+            top_cells.append((inst_name, grad))
 
-    logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
-    gputimer.update_timing_eval(node_pos)
-    wns_before, tns_before = gputimer.report_timing_slack()[2:4]
+        logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
+        gputimer.update_timing_eval(node_pos)
+        wns_before, tns_before = gputimer.report_timing_slack()[2:4]
 
-    logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
+        logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
 
-    for inst_name, grad in top_cells:
-        if gate_sizer.increase_cell_size(inst_name) :
-            logger.info(f"Upsized {inst_name} with gradient {grad}")
+        for inst_name, grad in top_cells:
+            if gate_sizer.increase_cell_size(inst_name) :
+                logger.info(f"Upsized {inst_name} with gradient {grad}")
 
-    gate_sizer.commit_timing_updates()
-    data = gate_sizer.refresh_gpdb_data(args, logger, device)
-    
-    
+        gate_sizer.commit_timing_updates()
+        data = gate_sizer.refresh_gpdb_data(args, logger, device)
+        
+        
 
-    gputimer.update_timing_eval(node_pos)
-    wns_after, tns_after = gputimer.report_timing_slack()[2:4]
-    logger.info(f"Number of cells in design: {len(gradient_list)}")
-    logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
-    logger.info(f"Timing after cell switching: WNS: {wns_after}, TNS: {tns_after}")
-    logger.info(f"Timing improvement: WNS:{wns_after - wns_before}, TNS:{tns_after - tns_before}")
+        gputimer.update_timing_eval(node_pos)
+        wns_after, tns_after = gputimer.report_timing_slack()[2:4]
+        logger.info(f"Number of cells in design: {len(gradient_list)}")
+        logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
+        logger.info(f"Timing after cell switching: WNS: {wns_after}, TNS: {tns_after}")
+        logger.info(f"Timing improvement: WNS:{wns_after - wns_before}, TNS:{tns_after - tns_before}")
 
-    #calculate avg error
-    REPEATS = 10
-    _wns_l_list = []
-    _tns_l_list = []
-
-    for _i in range(REPEATS):
-        gputimer.update_timing_eval(node_pos)  # 單純呼叫，不用 CUDA
-        _wns_l, _tns_l = gputimer.report_timing_slack()[2:4]  # 只取 late 角
-        _wns_l_list.append(float(_wns_l))
-        _tns_l_list.append(float(_tns_l))
-
-    _mean_wns_l = sum(_wns_l_list) / REPEATS
-    _mean_tns_l = sum(_tns_l_list) / REPEATS
-
-    # 用 f-string，避免 % 格式化在自訂 logger 中失效
-    logger.info(f"Late-corner 10x mean: WNS_L={_mean_wns_l:.6f}, TNS_L={_mean_tns_l:.6f}")
-
-    # 逐次印「相對平均值的絕對誤差」
-    for _i in range(REPEATS):
-        _abs_err_wns = abs(_wns_l_list[_i] - _mean_wns_l)
-        _abs_err_tns = abs(_tns_l_list[_i] - _mean_tns_l)
-        logger.info(f"[late iter {_i:02d}] abs_err_vs_mean: "
-                    f"WNS_L={_abs_err_wns:.3e}, TNS_L={_abs_err_tns:.3e}")
-
-    # 上界參考
-    _max_abs_wns = max(abs(x - _mean_wns_l) for x in _wns_l_list)
-    _max_abs_tns = max(abs(x - _mean_tns_l) for x in _tns_l_list)
-    logger.info(f"Late-corner max abs_err_vs_mean over {REPEATS}: "
-                f"WNS_L={_max_abs_wns:.3e}, TNS_L={_max_abs_tns:.3e}")
 
     logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
     
@@ -694,6 +751,12 @@ def run_placement_main_nesterov(args, logger):
     if args.timing_opt:
         wns_early_dp, tns_early_dp, wns_late_dp, tns_late_dp = timing_eval_func(node_pos)
     iteration += 1
+
+    logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
+    # logger.info("Initial HPWL: %.6E | After DP, HPWL: %.6E" % (init_hpwl*54, dp_hpwl*54))
+    logger.info("Initial HPWL: %d | After DP, HPWL: %d" % (int(init_hpwl*54), int(dp_hpwl*54)))
+
+    logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
 
     route_metrics = None
     if ps.enable_route and args.final_route_eval:
