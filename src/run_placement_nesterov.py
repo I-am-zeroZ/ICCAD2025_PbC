@@ -589,57 +589,57 @@ def run_placement_main_nesterov(args, logger):
             logger.info("Gate sizing is enabled, using GateSizer for gate sizing")
             gate_sizer = data.gate_sizer
         
-            cell_arcs_df, net_arcs_df = gputimer.get_arc_df()
-            success = insta.update_placement(cell_arcs_df, net_arcs_df)
-            if not success:
-                logger.error("INSTA placement update failed")
-                return None
-            insta.do_diff_propagation(plot=False)
-            (-insta.tns).backward()
-            insta.do_extract_arc_grads()
+            # cell_arcs_df, net_arcs_df = gputimer.get_arc_df()
+            # success = insta.update_placement(cell_arcs_df, net_arcs_df)
+            # if not success:
+            #     logger.error("INSTA placement update failed")
+            #     return None
+            # insta.do_diff_propagation(plot=False)
+            # (-insta.tns).backward()
+            # insta.do_extract_arc_grads()
             
-            node_pos=data.node_pos
+            # node_pos=data.node_pos
             
-            gradient_list = []
-            for inst_name, grad in insta.outPinName_2_stageGrad.items():
-                gradient_list.append((inst_name, grad))
+            # gradient_list = []
+            # for inst_name, grad in insta.outPinName_2_stageGrad.items():
+            #     gradient_list.append((inst_name, grad))
 
-            gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1], reverse=True)
-            #log how many cell in design
-            logger.info(f"Number of cells in design: {len(gradient_list)}")
+            # gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1], reverse=True)
+            # #log how many cell in design
+            # logger.info(f"Number of cells in design: {len(gradient_list)}")
 
-            # increase the size of cells with top gradients
-            top_k = round(len(gradient_list)*0.005) #350
-            top_k= round(len(gradient_list)*0.0025)
-            top_k =0
-            top_cells = []
-            for pin_name, grad in gradient_list_sorted[:top_k]:
-                inst_name = pin_name.split('/')[0]
-                top_cells.append((inst_name, grad))
+            # # increase the size of cells with top gradients
+            # top_k = round(len(gradient_list)*0.005) #350
+            # top_k= round(len(gradient_list)*0.0025)
+            # top_k =0
+            # top_cells = []
+            # for pin_name, grad in gradient_list_sorted[:top_k]:
+            #     inst_name = pin_name.split('/')[0]
+            #     top_cells.append((inst_name, grad))
 
-            logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
-            gputimer.update_timing_eval(node_pos)
-            wns_before, tns_before = gputimer.report_timing_slack()[2:4]
+            # logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
+            # gputimer.update_timing_eval(node_pos)
+            # wns_before, tns_before = gputimer.report_timing_slack()[2:4]
 
-            logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
+            # logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
 
-            for inst_name, grad in top_cells:
-                if gate_sizer.increase_cell_size(inst_name) :
-                    logger.info(f"Upsized {inst_name} with gradient {grad}")
+            # for inst_name, grad in top_cells:
+            #     if gate_sizer.increase_cell_size(inst_name) :
+            #         logger.info(f"Upsized {inst_name} with gradient {grad}")
 
-            gate_sizer.commit_timing_updates()
-            data = gate_sizer.refresh_gpdb_data(args, logger, device)
+            # gate_sizer.commit_timing_updates()
+            # data = gate_sizer.refresh_gpdb_data(args, logger, device)
 
-            data.gputimer = gputimer
+            # data.gputimer = gputimer
             
             
 
-            gputimer.update_timing_eval(node_pos)
-            wns_after, tns_after = gputimer.report_timing_slack()[2:4]
-            logger.info(f"Number of cells in design: {len(gradient_list)}")
-            logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
-            logger.info(f"Timing after cell switching: WNS: {wns_after}, TNS: {tns_after}")
-            logger.info(f"Timing improvement: WNS:{wns_after - wns_before}, TNS:{tns_after - tns_before}")
+            # gputimer.update_timing_eval(node_pos)
+            # wns_after, tns_after = gputimer.report_timing_slack()[2:4]
+            # logger.info(f"Number of cells in design: {len(gradient_list)}")
+            # logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
+            # logger.info(f"Timing after cell switching: WNS: {wns_after}, TNS: {tns_after}")
+            # logger.info(f"Timing improvement: WNS:{wns_after - wns_before}, TNS:{tns_after - tns_before}")
 
         
 
@@ -712,7 +712,7 @@ def run_placement_main_nesterov(args, logger):
         # increase the size of cells with top gradients
         top_k = round(len(gradient_list)*0.005) #350
         top_k= round(len(gradient_list)*0.0025)
-        top_k =0
+        top_k =4
         top_cells = []
         for pin_name, grad in gradient_list_sorted[:top_k]:
             inst_name = pin_name.split('/')[0]
