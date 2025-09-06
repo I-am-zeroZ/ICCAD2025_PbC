@@ -6,6 +6,8 @@ from functools import partial
 import random
 from src.core.buffer_insertion import BufferInsertion
 # from src.gate_sizing import GateSizer
+from typing import Optional, Union
+import csv
 
 def eq_float(a, b):
     return abs(a - b) < 1e-4
@@ -18,6 +20,183 @@ def get_trunc_node_pos_fn(mov_node_size, data):
         return x
     return trunc_node_pos_fn
 
+
+
+def is_cell_size_ge(name: str, threshold: Union[int, float, str]) -> bool:
+    """
+    比較 cell 名稱內的尺寸是否 >= threshold
+
+    解析規則（name）：
+      - 只取 'x' 與下一個 '_' 之間的 token。
+      - 'p' 視為小數點（xp67 -> 0.67, x1p5 -> 1.5, x6 -> 6.0）。
+      - 忽略 token 結尾的 'f'/'F' 變體（x4f_ 視為 x4_）。
+      - 名稱其他位置的 'p'（如 'pppppx4_ASAP7...'）不會影響解析。
+
+    threshold 可為：
+      - int/float：直接比較。
+      - str：可為 "x3"、"x2p5"、"2.5"、"3"、"xp67"、"3.0f" 等。
+              若字串含 'x'，同名規則抽取 'x' 到 '_'/(結尾) 之間；
+              否則整串視為 token（允許 'p' 或 '.' 作小數點）。
+    解析失敗一律回傳 False。
+    """
+    def _parse_size_token(token: str) -> Optional[float]:
+        if not token:
+            return None
+        # 忽略 trailing f/F
+        if token[-1:] in ("f", "F"):
+            token = token[:-1]
+            if not token:
+                return None
+        # 'p' 當小數點
+        t = token.replace('p', '.').replace('P', '.')
+        if t.startswith('.'):
+            t = '0' + t
+        if t.endswith('.'):
+            t = t + '0'
+        # 僅允許數字與一個小數點
+        if any((ch != '.' and not ch.isdigit()) for ch in t):
+            return None
+        if t.count('.') > 1:
+            return None
+        try:
+            return float(t)
+        except ValueError:
+            return None
+
+    def _parse_size_from_name(n: str) -> Optional[float]:
+        # 找第一個 'x' / 'X'
+        i = next((idx for idx, ch in enumerate(n) if ch in ('x', 'X')), -1)
+        if i < 0:
+            return None
+        # 下一個 '_'；若沒有 '_' 就到字串結尾
+        j = n.find('_', i + 1)
+        if j < 0:
+            j = len(n)
+        token = n[i + 1 : j]
+        return _parse_size_token(token)
+
+    def _parse_threshold(th) -> Optional[float]:
+        if isinstance(th, (int, float)):
+            return float(th)
+        if isinstance(th, str):
+            s = th.strip()
+            if not s:
+                return None
+            # 若包含 'x'/'X'，用與 name 相同規則擷取
+            if 'x' in s or 'X' in s:
+                xi = next((idx for idx, ch in enumerate(s) if ch in ('x', 'X')), -1)
+                if xi < 0:
+                    return None
+                uj = s.find('_', xi + 1)
+                if uj < 0:
+                    uj = len(s)
+                token = s[xi + 1 : uj]
+                return _parse_size_token(token)
+            # 否則視整串為 token（支援 'p' 或 '.'）
+            # 例如 "3", "2p5", "2.5", "p67" -> "0.67"
+            if s[0] in ('p', 'P'):
+                s = '0' + s
+            return _parse_size_token(s)
+        return None
+
+    size_val = _parse_size_from_name(name)
+    if size_val is None:
+        return False
+
+    thr_val = _parse_threshold(threshold)
+    if thr_val is None:
+        return False
+
+    return size_val >= thr_val
+
+def get_cell_fanout(data):
+    """Compute fanout count for each cell.
+
+    Fanout is defined as the number of sinks driven by the cell across all
+    nets. The driver of each net is assumed to be the first pin listed in
+    ``data.hyperedge_list``.
+    """
+
+    num_nets = data.num_nets
+    device = data.pin_id2node_id.device
+
+    # Starting index of each net in ``hyperedge_list``
+    net_start = torch.zeros(num_nets, dtype=torch.long, device=device)
+    net_start[1:] = data.hyperedge_list_end[:-1]
+
+    # Driver pin of each net and its corresponding cell
+    root_pins = data.hyperedge_list[net_start]
+    driver_nodes = data.pin_id2node_id[root_pins]
+
+    # Fanout equals number of sinks = net degree - 1
+    fanout_per_net = (data.net_to_num_pins - 1).clamp(min=0)
+
+    # Aggregate fanout count for each cell
+    cell_fanout = torch.zeros(data.num_nodes, dtype=torch.long, device=device)
+    cell_fanout.scatter_add_(0, driver_nodes, fanout_per_net)
+
+    return cell_fanout
+
+
+def log_inst_fanout_and_grad(data, insta, logger, csv_path="fanout_grad.csv", gate_sizer=None):
+    """Log each movable instance's fanout and timing gradient (desc by grad),
+    and dump the same content into a CSV.
+
+    Columns: inst_name, cell_type, fanout, grad
+    """
+    # optional gate_sizer fallback
+    if gate_sizer is None:
+        gate_sizer = getattr(data, "gate_sizer", None)
+
+    # Build mappings
+    name2fanout = {
+        name: int(fanout)
+        for name, fanout in zip(data.node_id2node_name, data.cell_fanout.cpu().tolist())
+    }
+    name2id = {name: idx for idx, name in enumerate(data.node_id2node_name)}
+    mov_lhs, mov_rhs = data.movable_index
+
+    # Collect (inst_name, cell_type, fanout, grad_val) for movable cells only
+    records = []
+    for pin_name, grad in insta.outPinName_2_stageGrad.items():
+        inst_name = pin_name.split('/', 1)[0]
+        node_id = name2id.get(inst_name)
+        if node_id is None or not (mov_lhs <= node_id < mov_rhs):
+            continue
+
+        # gradient as float (robust to tensor/ndarray/float)
+        try:
+            grad_val = float(getattr(grad, "item", lambda: grad)())
+        except Exception:
+            grad_val = float(grad)
+
+        # fanout + cell type
+        fanout = name2fanout.get(inst_name, 0)
+        if gate_sizer is not None:
+            try:
+                cell_type = str(gate_sizer.get_cell_type(inst_name))
+            except Exception:
+                cell_type = "N/A"
+        else:
+            cell_type = "N/A"
+
+        records.append((inst_name, cell_type, fanout, grad_val))
+
+    # Sort by gradient descending
+    records.sort(key=lambda x: x[3], reverse=True)
+
+    # Output to logger (按你指定的 f-string 格式)
+    for inst_name, cell_type, fanout, grad_val in records:
+        logger.info(f"inst_name: {inst_name}, cell_type: {cell_type},fanout: {fanout}, grad: {grad_val:.6g}")
+
+    # # Write to CSV
+    # with open(csv_path, "w", newline="", encoding="utf-8") as f:
+    #     writer = csv.writer(f)
+    #     writer.writerow(["inst_name", "cell_type", "fanout", "grad"])
+    #     for inst_name, cell_type, fanout, grad_val in records:
+    #         writer.writerow([inst_name, cell_type, fanout, grad_val])
+
+            
 def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args, logger, params, gputimer=None, gate_sizer=None):
     init_density_map = data.init_density_map
     node_pos, iteration = data.node_pos, 0
@@ -503,6 +682,17 @@ def run_placement_main_nesterov(args, logger):
     get_init_density_map(rawdb, gpdb, data, args, logger)
     data.init_filler()
 
+    # Collect fanout information for each cell
+    data.cell_fanout = get_cell_fanout(data)
+    logger.info(
+        f"Cell fanout statistics: max {int(data.cell_fanout.max().item())} "
+        f"avg {data.cell_fanout.float().mean().item():.2f}"
+    )
+    for node_id, fanout in enumerate(data.cell_fanout.cpu().tolist()):
+        inst_name = data.node_id2node_name[node_id]
+        logger.info(f"{inst_name} : {fanout}")
+
+
     ps = ParamScheduler(data, args, logger)
 
     gate_sizer = None
@@ -687,6 +877,11 @@ def run_placement_main_nesterov(args, logger):
     insta.do_diff_propagation(plot=False)
     (-insta.tns).backward()
     insta.do_extract_arc_grads()
+    log_inst_fanout_and_grad(
+        data, insta, logger,
+        csv_path=f"{args.design_name}_fanout_type_grad.csv",
+        gate_sizer=data.gate_sizer
+    )
     # dump the gradients into the log file
     # with open('INSTA_grads.log', 'w') as f:
     #     from contextlib import redirect_stdout
@@ -699,6 +894,10 @@ def run_placement_main_nesterov(args, logger):
     #         # print("\n")
     #         logger.info("\n")
 
+    # for node_id, fanout in enumerate(data.cell_fanout.cpu().tolist()):
+    #     inst_name = data.node_id2node_name[node_id]
+    #     logger.info(f"{inst_name} : {fanout}")
+
     if args.gate_sizing:
         
         gradient_list = []
@@ -708,11 +907,14 @@ def run_placement_main_nesterov(args, logger):
         gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1], reverse=True)
         #log how many cell in design
         logger.info(f"Number of cells in design: {len(gradient_list)}")
+        for pin_name, grad in gradient_list_sorted[:50]:
+            logger.info(f"Pin: {pin_name}, Gradient: {grad}")
 
         # increase the size of cells with top gradients
-        top_k = round(len(gradient_list)*0.005) #350
-        top_k= round(len(gradient_list)*0.0025)
-        top_k =4
+        # top_k = round(len(gradient_list)*0.05)
+        # top_k = round(len(gradient_list)*0.005) 
+        # top_k= round(len(gradient_list)*0.0025)
+        top_k =0
         top_cells = []
         for pin_name, grad in gradient_list_sorted[:top_k]:
             inst_name = pin_name.split('/')[0]
@@ -725,6 +927,17 @@ def run_placement_main_nesterov(args, logger):
         logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
 
         for inst_name, grad in top_cells:
+            # if gate_sizer.decrease_cell_size(inst_name):
+            #     logger.info(f"Downsized {inst_name} with gradient {grad}")
+            # logger.info(f"Cell type of {inst_name}: {gate_sizer.get_cell_type(inst_name)}")
+            cell_type = gate_sizer.get_cell_type(inst_name)
+            logger.info(cell_type)
+            # if( is_cell_size_ge(cell_type,5) is True):
+            #     if gate_sizer.decrease_cell_size(inst_name) :
+            #         logger.info(f"Downsized {inst_name} with gradient {grad}")
+            # else:
+            #     if gate_sizer.increase_cell_size(inst_name) :
+            #         logger.info(f"Upsized {inst_name} with gradient {grad}")
             if gate_sizer.increase_cell_size(inst_name) :
                 logger.info(f"Upsized {inst_name} with gradient {grad}")
 

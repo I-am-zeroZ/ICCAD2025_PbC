@@ -92,6 +92,7 @@ void Database::load() {
         }
         lib->read(setting.CellLib);
         lib->finish_read();
+        // lib->write_cell_types_csv("cell_types.csv");
         cell_libs_[gt::MIN] = lib;
         cell_libs_[gt::MAX] = cell_libs_[gt::MIN];
         liberty_read = true;
@@ -106,6 +107,8 @@ void Database::load() {
         lib_max->read(setting.CellLib_MAX);
         lib_min->finish_read();
         lib_max->finish_read();
+        // lib_min->write_cell_types_csv("cell_types_min.csv");
+        // lib_max->write_cell_types_csv("cell_types_max.csv");        
         cell_libs_[gt::MIN] = lib_min;
         cell_libs_[gt::MAX] = lib_max;
         liberty_read = true;
@@ -117,6 +120,7 @@ void Database::load() {
             lib->read(setting.LibFiles[i]);
         }
         lib->finish_read();
+        // lib->write_cell_types_csv("cell_types.csv");
         cell_libs_[gt::MIN] = lib;
         cell_libs_[gt::MAX] = cell_libs_[gt::MIN];
         liberty_read = true;

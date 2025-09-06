@@ -95,6 +95,7 @@ public:
     void read(const string &file);
     void finish_read();
     void finish_port_read(LibertyPort *liberty_port);
+    void write_cell_types_csv(const std::string& file) const;
 
 public:
     LibertyCell *extractLibertyCell(token_iterator &, const token_iterator);

@@ -6,6 +6,7 @@
 #include "common/db/Cell.h"
 #include "common/db/Database.h"
 #include "Lut.h"
+#include <fstream>
 
 #include <omp.h>
 
@@ -788,7 +789,20 @@ void CellLib::finish_read() {
     }
     // std::cout << "Timing consistency check completed." << std::endl;
     logger.info("Timing consistency check completed.");
-    
+
+}
+
+void CellLib::write_cell_types_csv(const std::string& file) const {
+    std::ofstream ofs(file);
+    if (!ofs.is_open()) {
+        logger.error("cannot open output file: %s", file.c_str());
+        return;
+    }
+    ofs << "cell_type\n";
+    for (const auto& kv : lib_cells_) {
+        ofs << kv.first << '\n';
+    }    
+
 }
 
 };  // namespace gt
