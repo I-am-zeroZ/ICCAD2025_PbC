@@ -1,4 +1,5 @@
 from src.detail_placement import write_placement
+# from src.detail_placement import run_dp, write_placement
 from thirdparty.INSTA import *
 from utils import *
 from src import *
@@ -8,6 +9,8 @@ from src.core.buffer_insertion import BufferInsertion
 # from src.gate_sizing import GateSizer
 from typing import Optional, Union
 import csv
+import subprocess, re, os, time
+
 
 def eq_float(a, b):
     return abs(a - b) < 1e-4
@@ -195,6 +198,32 @@ def log_inst_fanout_and_grad(data, insta, logger, csv_path="fanout_grad.csv", ga
     #     writer.writerow(["inst_name", "cell_type", "fanout", "grad"])
     #     for inst_name, cell_type, fanout, grad_val in records:
     #         writer.writerow([inst_name, cell_type, fanout, grad_val])
+
+def _openroad_eval_tns(design_name: str, dens: str, openroad_dir: str, log_path: str):
+    """Run OpenROAD eval_def.tcl and parse 'tns <value>'."""
+    cmd = ["bash", "-lc", f"DESIGN_NAME={design_name} DENS=0.85 openroad eval_def.tcl -exit"]
+    proc = subprocess.Popen(cmd, cwd=openroad_dir, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, bufsize=1)
+    lines = []
+    with open(log_path, "w", encoding="utf-8") as lf:
+        for ln in proc.stdout:
+            lines.append(ln); lf.write(ln)
+    rc = proc.wait()
+    out = "".join(lines)
+    m = re.search(r'(?im)^\s*tns\s+(-?[0-9.]+)', out)
+    tns = float(m.group(1)) if m else float("inf")  # 若沒找到，回傳 +inf 代表劣
+    return rc, tns, out
+
+# def _emit_dp_and_def(node_pos, gpdb, data, args, logger, inplace_changes=False):
+#     """Run one DP pass then write DP DEF; return dp_def_path."""
+#     # 1) DP（內建 legality+多個 pass，會更新 node_pos）
+#     node_pos = run_dp(node_pos, data, args, logger)   # :contentReference[oaicite:12]{index=12}
+#     # 2) Write DP placement
+#     dp_prefix = write_placement(node_pos, gpdb, "dp", data, args, logger,
+#                                 inplace_changes=inplace_changes)  # :contentReference[oaicite:13]{index=13}
+#     # dataset=lefdef 時副檔名為 .def
+#     dp_def = dp_prefix + ".def"                       # :contentReference[oaicite:14]{index=14}
+#     return node_pos, dp_def
 
             
 def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args, logger, params, gputimer=None, gate_sizer=None):
@@ -899,6 +928,20 @@ def run_placement_main_nesterov(args, logger):
     #     logger.info(f"{inst_name} : {fanout}")
 
     if args.gate_sizing:
+
+        # 先做一次 DP 產生 baseline dp.def
+        node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
+            node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
+        )
+        # 以 OpenROAD 解析 baseline TNS
+        openroad_dir = os.path.join(args.root_dir if hasattr(args, "root_dir") else ".", "data", "openRoad_eval_script")
+        dens_str = f"{args.target_density:.2f}" if isinstance(args.target_density, float) else str(args.target_density)
+        or_log0 = os.path.join(args.result_dir, args.exp_id, "output", "openroad_baseline.log")
+        rc0, tns_best, _ = _openroad_eval_tns(args.design_name, dens_str, openroad_dir, or_log0)  # 你的 eval 函式
+        logger.info("overflow overflow overflow overflow overflow overflow")
+        logger.info(f"[GS] Baseline TNS = {tns_best:.3f}")
+        logger.info("overflow overflow overflow overflow overflow overflow")
+
         
         gradient_list = []
         for inst_name, grad in insta.outPinName_2_stageGrad.items():
@@ -914,44 +957,54 @@ def run_placement_main_nesterov(args, logger):
         # top_k = round(len(gradient_list)*0.05)
         # top_k = round(len(gradient_list)*0.005) 
         # top_k= round(len(gradient_list)*0.0025)
-        top_k =0
+        top_k =10
         top_cells = []
         for pin_name, grad in gradient_list_sorted[:top_k]:
             inst_name = pin_name.split('/')[0]
-            top_cells.append((inst_name, grad))
+            # 轉 float 以免 tensor 造成格式問題
+            try: grad_val = float(getattr(grad, "item", lambda: grad)())
+            except Exception: grad_val = float(grad)
+            top_cells.append((inst_name, grad_val))
+                    
+        accepted = []  # 已接受 upsizing 的 inst
 
         logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
-        gputimer.update_timing_eval(node_pos)
-        wns_before, tns_before = gputimer.report_timing_slack()[2:4]
+        for idx, (inst_name, grad_val) in enumerate(top_cells, 1):
+            # 嘗試放大
+            if not gate_sizer.increase_cell_size(inst_name):
+                logger.info(f"[GS] skip {inst_name} (no larger size).")
+                continue
 
-        logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
+            # 套用 sizing 更新到 DB/tensor
+            gate_sizer.commit_timing_updates()
+            data = gate_sizer.refresh_gpdb_data(args, logger, device)
 
-        for inst_name, grad in top_cells:
-            # if gate_sizer.decrease_cell_size(inst_name):
-            #     logger.info(f"Downsized {inst_name} with gradient {grad}")
-            # logger.info(f"Cell type of {inst_name}: {gate_sizer.get_cell_type(inst_name)}")
-            cell_type = gate_sizer.get_cell_type(inst_name)
-            logger.info(cell_type)
-            # if( is_cell_size_ge(cell_type,5) is True):
-            #     if gate_sizer.decrease_cell_size(inst_name) :
-            #         logger.info(f"Downsized {inst_name} with gradient {grad}")
-            # else:
-            #     if gate_sizer.increase_cell_size(inst_name) :
-            #         logger.info(f"Upsized {inst_name} with gradient {grad}")
-            if gate_sizer.increase_cell_size(inst_name) :
-                logger.info(f"Upsized {inst_name} with gradient {grad}")
+            # 做 DP（用原本的入口）並寫出 dp.def
+            node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
+                node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
+            )
 
-        gate_sizer.commit_timing_updates()
-        data = gate_sizer.refresh_gpdb_data(args, logger, device)
+            # openroad 取 TNS
+            logger.info("overflow overflow overflow overflow overflow overflow")
+            or_logi = os.path.join(args.result_dir, args.exp_id, "output", f"openroad_try_{idx}.log")
+            rci, tns_new, _ = _openroad_eval_tns(args.design_name, dens_str, openroad_dir, or_logi)
+            logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
+            logger.info("overflow overflow overflow overflow overflow overflow")
+            # 判斷接受/回滾（TNS 越大越好）
+            if tns_new > tns_best + 1e-6:
+                tns_best = tns_new
+                logger.info(f"[GS] ACCEPT {inst_name}, new TNS = {tns_best:.3f}")
+            else:
+                # 回滾：縮回一級 + refresh
+                gate_sizer.decrease_cell_size(inst_name)
+                gate_sizer.commit_timing_updates()
+                data = gate_sizer.refresh_gpdb_data(args, logger, device)
+                logger.info(f"[GS] REJECT {inst_name}, rollback")
+
+
+                gate_sizer.commit_timing_updates()
+                data = gate_sizer.refresh_gpdb_data(args, logger, device)
         
-        
-
-        gputimer.update_timing_eval(node_pos)
-        wns_after, tns_after = gputimer.report_timing_slack()[2:4]
-        logger.info(f"Number of cells in design: {len(gradient_list)}")
-        logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
-        logger.info(f"Timing after cell switching: WNS: {wns_after}, TNS: {tns_after}")
-        logger.info(f"Timing improvement: WNS:{wns_after - wns_before}, TNS:{tns_after - tns_before}")
 
 
     logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
