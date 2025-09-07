@@ -53,6 +53,8 @@ pyinstaller_args = [
     'thirdparty/flute_mp/lut.ICCAD2015/POST9.dat:thirdparty/flute_mp/lut.ICCAD2015',
     '--add-data',
     'thirdparty/flute_mp/lut.ICCAD2015/POWV9.dat:thirdparty/flute_mp/lut.ICCAD2015',
+    '--add-data',
+    'src/core/iccad2025_eval_timing.tcl:src/core/',
     '--noconfirm'
 ]
 tcls = find_tcl_files('cpp_to_py/common/lib/sdc')

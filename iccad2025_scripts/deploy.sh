@@ -44,9 +44,13 @@ DIR="$FINAL_DIR/data/raw/${DATASET}"
 mkdir -p $DIR
 cp -r $ASAP7_PATH $DIR/
 
+# Download openroad
+wget https://github.com/Precision-Innovations/OpenROAD/releases/download/2024-12-14/openroad_2.0-17598-ga008522d8_amd64-ubuntu-20.04.deb -O $FINAL_DIR/data/openroad.deb
+
 # Generate setup_environment.sh
-echo "echo 'setting up environment...'" > $FINAL_DIR/setup_environment.sh
-chmod a+x $FINAL_DIR/setup_environment.sh
+cp iccad2025_scripts/setup_environment.sh $FINAL_DIR/setup_environment.sh
+chmod a+x $FINAL_DIR/*.sh
+
 
 # Compress
 echo "Compressing..."
