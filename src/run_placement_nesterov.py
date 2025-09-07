@@ -906,11 +906,12 @@ def run_placement_main_nesterov(args, logger):
     insta.do_diff_propagation(plot=False)
     (-insta.tns).backward()
     insta.do_extract_arc_grads()
-    log_inst_fanout_and_grad(
-        data, insta, logger,
-        csv_path=f"{args.design_name}_fanout_type_grad.csv",
-        gate_sizer=data.gate_sizer
-    )
+    if args.gate_sizing:
+        log_inst_fanout_and_grad(
+            data, insta, logger,
+            csv_path=f"{args.design_name}_fanout_type_grad.csv",
+            gate_sizer=data.gate_sizer
+        )
     # dump the gradients into the log file
     # with open('INSTA_grads.log', 'w') as f:
     #     from contextlib import redirect_stdout
@@ -926,9 +927,10 @@ def run_placement_main_nesterov(args, logger):
     # for node_id, fanout in enumerate(data.cell_fanout.cpu().tolist()):
     #     inst_name = data.node_id2node_name[node_id]
     #     logger.info(f"{inst_name} : {fanout}")
-
+    node_pos_back_up = node_pos.detach().clone()
+    node_pos_best = node_pos.detach().clone()
     if args.gate_sizing:
-
+        
         # 先做一次 DP 產生 baseline dp.def
         node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
             node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
@@ -938,10 +940,11 @@ def run_placement_main_nesterov(args, logger):
         dens_str = f"{args.target_density:.2f}" if isinstance(args.target_density, float) else str(args.target_density)
         or_log0 = os.path.join(args.result_dir, args.exp_id, "output", "openroad_baseline.log")
         rc0, tns_best, _ = _openroad_eval_tns(args.design_name, dens_str, openroad_dir, or_log0)  # 你的 eval 函式
+        node_pos_best = node_pos.detach().clone()
         logger.info("overflow overflow overflow overflow overflow overflow")
         logger.info(f"[GS] Baseline TNS = {tns_best:.3f}")
         logger.info("overflow overflow overflow overflow overflow overflow")
-
+      
         
         gradient_list = []
         for inst_name, grad in insta.outPinName_2_stageGrad.items():
@@ -966,10 +969,11 @@ def run_placement_main_nesterov(args, logger):
             except Exception: grad_val = float(grad)
             top_cells.append((inst_name, grad_val))
                     
-        accepted = []  # 已接受 upsizing 的 inst
 
         logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
+        node_pos = node_pos_back_up.detach().clone()
         for idx, (inst_name, grad_val) in enumerate(top_cells, 1):
+            logger.info(f"[GS] try#{idx} {inst_name}: Gradient {grad_val:.3f}")
             # 嘗試放大
             if not gate_sizer.increase_cell_size(inst_name):
                 logger.info(f"[GS] skip {inst_name} (no larger size).")
@@ -979,7 +983,8 @@ def run_placement_main_nesterov(args, logger):
             gate_sizer.commit_timing_updates()
             data = gate_sizer.refresh_gpdb_data(args, logger, device)
 
-            # 做 DP（用原本的入口）並寫出 dp.def
+            
+            node_pos = node_pos_back_up.detach().clone()
             node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
                 node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
             )
@@ -990,10 +995,32 @@ def run_placement_main_nesterov(args, logger):
             rci, tns_new, _ = _openroad_eval_tns(args.design_name, dens_str, openroad_dir, or_logi)
             logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
             logger.info("overflow overflow overflow overflow overflow overflow")
+            
+            
+            # # 以下這段是在測試 node_pos一樣結果到底一不一樣
+            # node_pos = node_pos_back_up.detach().clone()
+            # # debugging
+            # # 做 DP（用原本的入口）並寫出 dp.def
+            # node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
+            #     node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
+            # )
+
+            # # openroad 取 TNS
+            # logger.info("overflow overflow overflow overflow overflow overflow")
+            # or_logi = os.path.join(args.result_dir, args.exp_id, "output", f"openroad_try_{idx}.log")
+            # rci, tns_debug, _ = _openroad_eval_tns(args.design_name, dens_str, openroad_dir, or_logi)
+            # logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_debug:.3f}")
+            # logger.info("overflow overflow overflow overflow overflow overflow")
+            # if(tns_debug != tns_new): # it's float
+            #     logger.info(f"[GS] DEBUG {inst_name}: TNS {tns_debug:.3f} -> {tns_new:.3f}")
+            #     exit(2)
+            #  # 以上這段是在測試 node_pos一樣結果到底一不一樣
+            
             # 判斷接受/回滾（TNS 越大越好）
             if tns_new > tns_best + 1e-6:
                 tns_best = tns_new
                 logger.info(f"[GS] ACCEPT {inst_name}, new TNS = {tns_best:.3f}")
+                node_pos_best = node_pos.detach().clone()
             else:
                 # 回滾：縮回一級 + refresh
                 gate_sizer.decrease_cell_size(inst_name)
@@ -1001,19 +1028,25 @@ def run_placement_main_nesterov(args, logger):
                 data = gate_sizer.refresh_gpdb_data(args, logger, device)
                 logger.info(f"[GS] REJECT {inst_name}, rollback")
 
-
-                gate_sizer.commit_timing_updates()
-                data = gate_sizer.refresh_gpdb_data(args, logger, device)
+        logger.info("tns_best=" + str(tns_best))
         
-
-
+        
+        
     logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
-    
-    
-    # detail placement
-    node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
-        node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
-    )
+    node_pos = node_pos_back_up.detach().clone()
+    if not torch.equal(node_pos, node_pos_back_up):
+        logger.info("Warning: node_pos changed after gate sizing!")
+        exit(1)
+
+    if args.gate_sizing:
+        dp_prefix = write_placement(node_pos_best, gpdb, "dp", data, args, logger,inplace_changes=args.gate_sizing_inplace_changes)
+    else :
+        logger.info("DP Start")
+        # detail placement
+        node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
+            node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
+        )
+        
     if args.timing_opt:
         wns_early_dp, tns_early_dp, wns_late_dp, tns_late_dp = timing_eval_func(node_pos)
     iteration += 1
