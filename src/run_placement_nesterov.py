@@ -113,10 +113,9 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
 
     # Update weight for ICCAD 2025 evaluation
     if args.iccad2025_eval:
-        if not eq_float(args.iccad2025_eval_tns, args.iccad2025_eval_hpwl):
-            timing_wl_scale = args.iccad2025_eval_tns / args.iccad2025_eval_hpwl
-            new_timing_wl_weight = timing_wl_scale * ps.timing_wl_weight
-            new_timing_wl_weight = max(min(new_timing_wl_weight, timing_wl_scale * 5.0), timing_wl_scale / 15.0)
+        timing_wl_scale = args.iccad2025_eval_hpwl / args.iccad2025_eval_tns
+        if timing_wl_scale >= 10.0:
+            new_timing_wl_weight = ps.timing_wl_weight / (timing_wl_scale / 2)
             logger.info("Update timing weight for ICCAD 2025 evaluation, timing_wl_weight %.4f -> %.4f" % (ps.timing_wl_weight, new_timing_wl_weight))
             ps.timing_wl_weight = new_timing_wl_weight
 
