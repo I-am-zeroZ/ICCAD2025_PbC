@@ -66,9 +66,6 @@ print(pyinstaller_args)
 
 PyInstaller.__main__.run(pyinstaller_args)
 
-# Copy run.sh to dist/main
-shutil.copy('run_deploy.sh', 'dist/run.sh')
-
 import pulp
 pulp_path = pulp.__path__[0]
 print("pulp_path:")
