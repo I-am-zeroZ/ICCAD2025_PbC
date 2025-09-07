@@ -54,7 +54,7 @@ def forward_levelization(
         for s in actual_source_nodes:
             node_2_level[gt_2_nx[int(s)]] = 1
 
-        print(f"[forward levelization] Found {len(actual_source_nodes)} source nodes from graph topology")
+        # print(f"[forward levelization] Found {len(actual_source_nodes)} source nodes from graph topology")
     else:
         # Use provided source nodes
         for s in source_nodes:
@@ -94,14 +94,14 @@ def forward_levelization(
     # Print statistics for each level
     for level, nodes in sorted_level_2_nodes.items():
         endpoint_count = sum(1 for n in nodes if n in dest_nodes)
-        print(f"[forward levelization] Level {level}: {len(nodes)} nodes, {endpoint_count} endpoints")
+        # print(f"[forward levelization] Level {level}: {len(nodes)} nodes, {endpoint_count} endpoints")
 
     # Return additional data if inferring sources
     if infer_sources:
         # Find nodes with no outgoing edges for destinations
         if not dest_nodes:
             actual_dest_nodes = [gt_2_nx[int(v)] for v in gt_graph.vertices() if v.out_degree() == 0]
-            print(f"[forward levelization] Found {len(actual_dest_nodes)} destination nodes from graph topology")
+            # print(f"[forward levelization] Found {len(actual_dest_nodes)} destination nodes from graph topology")
         else:
             actual_dest_nodes = list(dest_nodes)
 
@@ -178,7 +178,7 @@ def backward_levelization(
     # Print statistics for each level
     for level, nodes in sorted_level_2_nodes.items():
         startpoint_count = sum(1 for n in nodes if n in source_nodes)
-        print(f"[backward levelization] Level {level}: {len(nodes)} nodes, {startpoint_count} startpoints")
+        # print(f"[backward levelization] Level {level}: {len(nodes)} nodes, {startpoint_count} startpoints")
 
     return sorted_level_2_nodes, node_2_level
 
@@ -223,7 +223,7 @@ def levelize_graph(
     """
     # Check for source and destination nodes
     if not infer_sources and (not source_nodes or not dest_nodes):
-        print('[levelization] error: missing source or destination nodes')
+        # print('[levelization] error: missing source or destination nodes')
         return None, None, None, None, None
 
     # Check for cached results
@@ -293,7 +293,7 @@ def levelize_graph(
     for toPin, fromPin in inPin_parent_dict.items():
         inPin_parent_tensor[toPin] = fromPin
 
-    print(f'[levelization] completed in {time.time() - start_time:.2f}s')
+    # print(f'[levelization] completed in {time.time() - start_time:.2f}s')
 
     # Save results
     save_pickle(level_2_nodes, os.path.join(save_dir, 'level_2_nodes.pkl'))

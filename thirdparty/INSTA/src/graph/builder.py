@@ -121,19 +121,19 @@ def add_arc_to_graph(
     """
     # Skip self-loops
     if fromPinName == toPinName:
-        print(f"Warning: cell arc self-loop at {fromPinName}")
+        # print(f"Warning: cell arc self-loop at {fromPinName}")
         return max_Gid, False
 
     # Skip invalid pins
     if valid_pinNames_set and (fromPinName not in valid_pinNames_set or
                              toPinName not in valid_pinNames_set):
-        print(f"Warning: cell arc {fromPinName} -> {toPinName} has no valid pin")
+        # print(f"Warning: cell arc {fromPinName} -> {toPinName} has no valid pin")
         return max_Gid, False
 
     ## Skip no-timing pins
     if noTiming_pinNames_set and (fromPinName in noTiming_pinNames_set or
                                 toPinName in noTiming_pinNames_set):
-        print(f"Warning: cell arc {fromPinName} -> {toPinName} has no timing pin")
+        # print(f"Warning: cell arc {fromPinName} -> {toPinName} has no timing pin")
         return max_Gid, False
 
     # Handle cell-specific operations
@@ -144,7 +144,7 @@ def add_arc_to_graph(
         # Ensure pins are from the same cell
         toCellName = '/'.join(toPinName.split('/')[:-1])
         if cellName != toCellName:
-            print(f"Warning: Cell mismatch - {cellName} != {toCellName}")
+            # print(f"Warning: Cell mismatch - {cellName} != {toCellName}")
             return max_Gid, False
 
         # Track input and output pins
@@ -322,7 +322,7 @@ def build_timing_graph(
         if success:
             cell_arc_count += 1
 
-    print(f"Added {cell_arc_count} cell arcs in {time.time() - start_time:.2f}s")
+    # print(f"Added {cell_arc_count} cell arcs in {time.time() - start_time:.2f}s")
     start_time = time.time()
 
     # Add net arcs to graph
@@ -342,15 +342,15 @@ def build_timing_graph(
         if success:
             net_arc_count += 1
 
-    print(f"Added {net_arc_count} net arcs in {time.time() - start_time:.2f}s")
+    # print(f"Added {net_arc_count} net arcs in {time.time() - start_time:.2f}s")
 
     # Print graph statistics
-    print(f"Graph statistics:")
-    print(f"  Nodes: {pinG.number_of_nodes()}")
-    print(f"  Edges: {pinG.number_of_edges()}")
-    print(f"  Cells: {len(cellName_2_pinNames)}")
-    print(f"  Input pins: {len(inPin_parent_dict)}")
-    print(f"  Output pins: {len(outPin_set)}")
+    # print(f"Graph statistics:")
+    # print(f"  Nodes: {pinG.number_of_nodes()}")
+    # print(f"  Edges: {pinG.number_of_edges()}")
+    # print(f"  Cells: {len(cellName_2_pinNames)}")
+    # print(f"  Input pins: {len(inPin_parent_dict)}")
+    # print(f"  Output pins: {len(outPin_set)}")
 
     # Save graph structures to cache
     os.makedirs(save_dir, exist_ok=True)

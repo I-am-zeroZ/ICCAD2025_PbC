@@ -202,8 +202,6 @@ def _openroad_eval_tns(design_name: str, def_file: str, home_dir: str, log_path:
     """Run OpenROAD eval_def.tcl and parse 'tns <value>'."""
     eval_script = get_pyinstall_path("src/core/iccad2025_eval_timing.tcl")
     cmd = ["bash", "-lc", f"DESIGN_NAME={design_name} DEF={def_file} HWA={home_dir} openroad {eval_script} -exit"]
-    print(f"eval_script: {eval_script}")
-    print(f"cmd: {cmd}")
     proc = subprocess.Popen(cmd, cwd=home_dir, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, bufsize=1)
     lines = []
