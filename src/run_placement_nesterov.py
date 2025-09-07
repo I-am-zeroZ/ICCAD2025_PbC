@@ -199,10 +199,13 @@ def log_inst_fanout_and_grad(data, insta, logger, csv_path="fanout_grad.csv", ga
     #     for inst_name, cell_type, fanout, grad_val in records:
     #         writer.writerow([inst_name, cell_type, fanout, grad_val])
 
-def _openroad_eval_tns(design_name: str, dens: str, openroad_dir: str, log_path: str):
+def _openroad_eval_tns(design_name: str, def_file: str, home_dir: str, log_path: str):
     """Run OpenROAD eval_def.tcl and parse 'tns <value>'."""
-    cmd = ["bash", "-lc", f"DESIGN_NAME={design_name} DENS=0.85 openroad eval_def.tcl -exit"]
-    proc = subprocess.Popen(cmd, cwd=openroad_dir, stdout=subprocess.PIPE,
+    eval_script = get_pyinstall_path("src/core/iccad2025_eval_timing.tcl")
+    cmd = ["bash", "-lc", f"DESIGN_NAME={design_name} DEF={def_file} HWA={home_dir} openroad {eval_script} -exit"]
+    print(f"eval_script: {eval_script}")
+    print(f"cmd: {cmd}")
+    proc = subprocess.Popen(cmd, cwd=home_dir, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, bufsize=1)
     lines = []
     with open(log_path, "w", encoding="utf-8") as lf:
@@ -930,16 +933,18 @@ def run_placement_main_nesterov(args, logger):
     node_pos_back_up = node_pos.detach().clone()
     node_pos_best = node_pos.detach().clone()
     if args.gate_sizing:
-        
         # 先做一次 DP 產生 baseline dp.def
         node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
             node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
         )
         # 以 OpenROAD 解析 baseline TNS
-        openroad_dir = os.path.join(args.root_dir if hasattr(args, "root_dir") else ".", "data", "openRoad_eval_script")
-        dens_str = f"{args.target_density:.2f}" if isinstance(args.target_density, float) else str(args.target_density)
-        or_log0 = os.path.join(args.result_dir, args.exp_id, "output", "openroad_baseline.log")
-        rc0, tns_best, _ = _openroad_eval_tns(args.design_name, dens_str, openroad_dir, or_log0)  # 你的 eval 函式
+        home_dir = os.getcwd()
+
+        res_root = os.path.join(args.result_dir, args.exp_id)
+        dp_def = os.path.join(res_root, args.output_dir, "%s_%s_%s" %(args.output_prefix, args.design_name, "dp")) + ".def"
+
+        or_log0 = os.path.join(res_root, "output", "openroad_baseline.log")
+        rc0, tns_best, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_log0)  # 你的 eval 函式
         node_pos_best = node_pos.detach().clone()
         logger.info("overflow overflow overflow overflow overflow overflow")
         logger.info(f"[GS] Baseline TNS = {tns_best:.3f}")
@@ -992,7 +997,7 @@ def run_placement_main_nesterov(args, logger):
             # openroad 取 TNS
             logger.info("overflow overflow overflow overflow overflow overflow")
             or_logi = os.path.join(args.result_dir, args.exp_id, "output", f"openroad_try_{idx}.log")
-            rci, tns_new, _ = _openroad_eval_tns(args.design_name, dens_str, openroad_dir, or_logi)
+            rci, tns_new, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_logi)
             logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
             logger.info("overflow overflow overflow overflow overflow overflow")
             
