@@ -1,5 +1,4 @@
 from src.detail_placement import write_placement
-# from src.detail_placement import run_dp, write_placement
 from thirdparty.INSTA import *
 from utils import *
 from src import *
@@ -217,16 +216,6 @@ def _openroad_eval_tns(design_name: str, def_file: str, home_dir: str, log_path:
     tns = float(m.group(1)) if m else float("inf")  # 若沒找到，回傳 +inf 代表劣
     return rc, tns, out
 
-# def _emit_dp_and_def(node_pos, gpdb, data, args, logger, inplace_changes=False):
-#     """Run one DP pass then write DP DEF; return dp_def_path."""
-#     # 1) DP（內建 legality+多個 pass，會更新 node_pos）
-#     node_pos = run_dp(node_pos, data, args, logger)   # :contentReference[oaicite:12]{index=12}
-#     # 2) Write DP placement
-#     dp_prefix = write_placement(node_pos, gpdb, "dp", data, args, logger,
-#                                 inplace_changes=inplace_changes)  # :contentReference[oaicite:13]{index=13}
-#     # dataset=lefdef 時副檔名為 .def
-#     dp_def = dp_prefix + ".def"                       # :contentReference[oaicite:14]{index=14}
-#     return node_pos, dp_def
 
             
 def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args, logger, params, gputimer=None, gate_sizer=None):
@@ -714,15 +703,11 @@ def run_placement_main_nesterov(args, logger):
     get_init_density_map(rawdb, gpdb, data, args, logger)
     data.init_filler()
 
-    # Collect fanout information for each cell
-    data.cell_fanout = get_cell_fanout(data)
-    logger.info(
-        f"Cell fanout statistics: max {int(data.cell_fanout.max().item())} "
-        f"avg {data.cell_fanout.float().mean().item():.2f}"
-    )
-    for node_id, fanout in enumerate(data.cell_fanout.cpu().tolist()):
-        inst_name = data.node_id2node_name[node_id]
-        logger.info(f"{inst_name} : {fanout}")
+    # # Collect fanout information for each cell
+    # data.cell_fanout = get_cell_fanout(data)
+    # for node_id, fanout in enumerate(data.cell_fanout.cpu().tolist()):
+    #     inst_name = data.node_id2node_name[node_id]
+    #     logger.info(f"{inst_name} : {fanout}")
 
 
     ps = ParamScheduler(data, args, logger)
@@ -811,61 +796,7 @@ def run_placement_main_nesterov(args, logger):
             logger.info("Gate sizing is enabled, using GateSizer for gate sizing")
             gate_sizer = data.gate_sizer
         
-            # cell_arcs_df, net_arcs_df = gputimer.get_arc_df()
-            # success = insta.update_placement(cell_arcs_df, net_arcs_df)
-            # if not success:
-            #     logger.error("INSTA placement update failed")
-            #     return None
-            # insta.do_diff_propagation(plot=False)
-            # (-insta.tns).backward()
-            # insta.do_extract_arc_grads()
-            
-            # node_pos=data.node_pos
-            
-            # gradient_list = []
-            # for inst_name, grad in insta.outPinName_2_stageGrad.items():
-            #     gradient_list.append((inst_name, grad))
-
-            # gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1], reverse=True)
-            # #log how many cell in design
-            # logger.info(f"Number of cells in design: {len(gradient_list)}")
-
-            # # increase the size of cells with top gradients
-            # top_k = round(len(gradient_list)*0.005) #350
-            # top_k= round(len(gradient_list)*0.0025)
-            # top_k =0
-            # top_cells = []
-            # for pin_name, grad in gradient_list_sorted[:top_k]:
-            #     inst_name = pin_name.split('/')[0]
-            #     top_cells.append((inst_name, grad))
-
-            # logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
-            # gputimer.update_timing_eval(node_pos)
-            # wns_before, tns_before = gputimer.report_timing_slack()[2:4]
-
-            # logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
-
-            # for inst_name, grad in top_cells:
-            #     if gate_sizer.increase_cell_size(inst_name) :
-            #         logger.info(f"Upsized {inst_name} with gradient {grad}")
-
-            # gate_sizer.commit_timing_updates()
-            # data = gate_sizer.refresh_gpdb_data(args, logger, device)
-
-            # data.gputimer = gputimer
-            
-            
-
-            # gputimer.update_timing_eval(node_pos)
-            # wns_after, tns_after = gputimer.report_timing_slack()[2:4]
-            # logger.info(f"Number of cells in design: {len(gradient_list)}")
-            # logger.info(f"Timing before cell sizing: WNS: {wns_before}, TNS: {tns_before}")
-            # logger.info(f"Timing after cell switching: WNS: {wns_after}, TNS: {tns_after}")
-            # logger.info(f"Timing improvement: WNS:{wns_after - wns_before}, TNS:{tns_after - tns_before}")
-
         
-
-            
     # === Rebuild all deps after pre-GP gate sizing ECO ===
     # 1) 以最新 cell 尺寸/面積重建密度地圖與 filler
     get_init_density_map(rawdb, gpdb, data, args, logger)
@@ -898,8 +829,8 @@ def run_placement_main_nesterov(args, logger):
     node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter, init_hpwl = global_placement_main(
         gpdb, rawdb, ps, data, args, logger, params, gputimer, gate_sizer
     )
-    if args.timing_opt:
-        wns_early_gp, tns_early_gp, wns_late_gp, tns_late_gp = timing_eval_func(node_pos)
+    # if args.timing_opt:
+    #     wns_early_gp, tns_early_gp, wns_late_gp, tns_late_gp = timing_eval_func(node_pos)
     
     cell_arcs_df, net_arcs_df = gputimer.get_arc_df()
     success = insta.update_placement(cell_arcs_df, net_arcs_df)
@@ -909,29 +840,15 @@ def run_placement_main_nesterov(args, logger):
     insta.do_diff_propagation(plot=False)
     (-insta.tns).backward()
     insta.do_extract_arc_grads()
-    if args.gate_sizing:
-        log_inst_fanout_and_grad(
-            data, insta, logger,
-            csv_path=f"{args.design_name}_fanout_type_grad.csv",
-            gate_sizer=data.gate_sizer
-        )
-    # dump the gradients into the log file
-    # with open('INSTA_grads.log', 'w') as f:
-    #     from contextlib import redirect_stdout
-    #     with redirect_stdout(f):
-    #         # print("Stage gradients:")
-    #         logger.info("Stage gradients:")
-    #         for stage, grad in insta.outPinName_2_stageGrad.items():
-    #             # print(f"Stage: {stage}, Gradient: {grad}")
-    #             logger.info(f"Stage: {stage}, Gradient: {grad}")
-    #         # print("\n")
-    #         logger.info("\n")
+    # if args.gate_sizing:
+    #     log_inst_fanout_and_grad(
+    #         data, insta, logger,
+    #         csv_path=f"{args.design_name}_fanout_type_grad.csv",
+    #         gate_sizer=data.gate_sizer
+    #     )
 
-    # for node_id, fanout in enumerate(data.cell_fanout.cpu().tolist()):
-    #     inst_name = data.node_id2node_name[node_id]
-    #     logger.info(f"{inst_name} : {fanout}")
     node_pos_back_up = node_pos.detach().clone()
-    node_pos_best = node_pos.detach().clone()
+    
     if args.gate_sizing:
         # 先做一次 DP 產生 baseline dp.def
         node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
@@ -939,32 +856,26 @@ def run_placement_main_nesterov(args, logger):
         )
         # 以 OpenROAD 解析 baseline TNS
         home_dir = os.getcwd()
-
         res_root = os.path.join(args.result_dir, args.exp_id)
         dp_def = os.path.join(res_root, args.output_dir, "%s_%s_%s" %(args.output_prefix, args.design_name, "dp")) + ".def"
-
         or_log0 = os.path.join(res_root, "output", "openroad_baseline.log")
         rc0, tns_best, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_log0)  # 你的 eval 函式
         node_pos_best = node_pos.detach().clone()
-        logger.info("overflow overflow overflow overflow overflow overflow")
-        logger.info(f"[GS] Baseline TNS = {tns_best:.3f}")
-        logger.info("overflow overflow overflow overflow overflow overflow")
-      
         
+        logger.info(f"[GS] Baseline TNS = {tns_best:.3f}")
+        
+      
         gradient_list = []
         for inst_name, grad in insta.outPinName_2_stageGrad.items():
             gradient_list.append((inst_name, grad))
 
         gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1], reverse=True)
-        #log how many cell in design
-        logger.info(f"Number of cells in design: {len(gradient_list)}")
-        for pin_name, grad in gradient_list_sorted[:50]:
-            logger.info(f"Pin: {pin_name}, Gradient: {grad}")
+        # #log how many cell in design
+        # logger.info(f"Number of cells in design: {len(gradient_list)}")
+        # for pin_name, grad in gradient_list_sorted[:50]:
+        #     logger.info(f"Pin: {pin_name}, Gradient: {grad}")
 
         # increase the size of cells with top gradients
-        # top_k = round(len(gradient_list)*0.05)
-        # top_k = round(len(gradient_list)*0.005) 
-        # top_k= round(len(gradient_list)*0.0025)
         top_k =10
         top_cells = []
         for pin_name, grad in gradient_list_sorted[:top_k]:
@@ -975,8 +886,8 @@ def run_placement_main_nesterov(args, logger):
             top_cells.append((inst_name, grad_val))
                     
 
-        logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
-        node_pos = node_pos_back_up.detach().clone()
+        
+        # node_pos = node_pos_back_up.detach().clone()
         for idx, (inst_name, grad_val) in enumerate(top_cells, 1):
             logger.info(f"[GS] try#{idx} {inst_name}: Gradient {grad_val:.3f}")
             # 嘗試放大
@@ -995,31 +906,9 @@ def run_placement_main_nesterov(args, logger):
             )
 
             # openroad 取 TNS
-            logger.info("overflow overflow overflow overflow overflow overflow")
             or_logi = os.path.join(args.result_dir, args.exp_id, "output", f"openroad_try_{idx}.log")
             rci, tns_new, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_logi)
             logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
-            logger.info("overflow overflow overflow overflow overflow overflow")
-            
-            
-            # # 以下這段是在測試 node_pos一樣結果到底一不一樣
-            # node_pos = node_pos_back_up.detach().clone()
-            # # debugging
-            # # 做 DP（用原本的入口）並寫出 dp.def
-            # node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
-            #     node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
-            # )
-
-            # # openroad 取 TNS
-            # logger.info("overflow overflow overflow overflow overflow overflow")
-            # or_logi = os.path.join(args.result_dir, args.exp_id, "output", f"openroad_try_{idx}.log")
-            # rci, tns_debug, _ = _openroad_eval_tns(args.design_name, dens_str, openroad_dir, or_logi)
-            # logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_debug:.3f}")
-            # logger.info("overflow overflow overflow overflow overflow overflow")
-            # if(tns_debug != tns_new): # it's float
-            #     logger.info(f"[GS] DEBUG {inst_name}: TNS {tns_debug:.3f} -> {tns_new:.3f}")
-            #     exit(2)
-            #  # 以上這段是在測試 node_pos一樣結果到底一不一樣
             
             # 判斷接受/回滾（TNS 越大越好）
             if tns_new > tns_best + 1e-6:
@@ -1033,15 +922,8 @@ def run_placement_main_nesterov(args, logger):
                 data = gate_sizer.refresh_gpdb_data(args, logger, device)
                 logger.info(f"[GS] REJECT {inst_name}, rollback")
 
-        logger.info("tns_best=" + str(tns_best))
+        logger.info("tns_best=" + str(tns_best)) 
         
-        
-        
-    logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
-    node_pos = node_pos_back_up.detach().clone()
-    if not torch.equal(node_pos, node_pos_back_up):
-        logger.info("Warning: node_pos changed after gate sizing!")
-        exit(1)
 
     if args.gate_sizing:
         dp_prefix = write_placement(node_pos_best, gpdb, "dp", data, args, logger,inplace_changes=args.gate_sizing_inplace_changes)
@@ -1051,16 +933,12 @@ def run_placement_main_nesterov(args, logger):
         node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
             node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
         )
+        logger.info("Initial HPWL: %d | After DP, HPWL: %d" % (int(init_hpwl*54), int(dp_hpwl*54)))
         
     if args.timing_opt:
         wns_early_dp, tns_early_dp, wns_late_dp, tns_late_dp = timing_eval_func(node_pos)
     iteration += 1
 
-    logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
-    # logger.info("Initial HPWL: %.6E | After DP, HPWL: %.6E" % (init_hpwl*54, dp_hpwl*54))
-    logger.info("Initial HPWL: %d | After DP, HPWL: %d" % (int(init_hpwl*54), int(dp_hpwl*54)))
-
-    logger.info("overflow overflow overflow overflow overflow overflow") #make it clear on wkc's mobaxterm
 
     route_metrics = None
     if ps.enable_route and args.final_route_eval:
