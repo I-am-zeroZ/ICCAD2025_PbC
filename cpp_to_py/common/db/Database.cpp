@@ -1476,6 +1476,15 @@ void Database::revertCellTypeChanges(bool reset_changes) {
     }
 }
 
+void Database::resetCellTypeChange(const string& cellName) {
+    if (cell_type_changes.count(cellName) == 0) {
+        logger.error("Cell type changes not found for cell: %s", cellName.c_str());
+        return;
+    }
+    changeCellType(cellName, std::get<0>(cell_type_changes[cellName]), false);
+    cell_type_changes.erase(cellName);
+}
+
 void Database::writeEcoCommands(const string& filename)
 {
     // put the command strings together

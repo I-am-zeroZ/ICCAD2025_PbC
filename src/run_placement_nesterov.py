@@ -1028,7 +1028,7 @@ def run_placement_main_nesterov(args, logger):
                 node_pos_best = node_pos.detach().clone()
             else:
                 # 回滾：縮回一級 + refresh
-                gate_sizer.decrease_cell_size(inst_name)
+                gate_sizer.reset_cell_type_change(inst_name)
                 gate_sizer.commit_timing_updates()
                 data = gate_sizer.refresh_gpdb_data(args, logger, device)
                 logger.info(f"[GS] REJECT {inst_name}, rollback")

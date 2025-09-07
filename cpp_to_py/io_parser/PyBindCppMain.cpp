@@ -167,7 +167,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("decrease_cell_size", &db::Database::decreaseCellSize)
         // .def("write_cell_type_changes", &db::Database::writeCellTypeChanges)
         .def("write_eco_commands", &db::Database::writeEcoCommands)
-        .def("revert_cell_type_changes", &db::Database::revertCellTypeChanges);
+        .def("revert_cell_type_changes", &db::Database::revertCellTypeChanges)
+        .def("reset_cell_type_change", &db::Database::resetCellTypeChange);
     bindGPDatabase(m);
     m.def("load_params", &loadParams, "Parse input args to DB and return graph information");
     m.def("create_database", []() { return std::make_shared<db::Database>(); });

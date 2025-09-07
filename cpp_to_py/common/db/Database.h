@@ -159,6 +159,7 @@ public:
     std::unordered_map<std::string, std::tuple<std::string, std::string, int>> cell_type_changes; // <cell_name, <old_type, new_type, eco_id>>
     void _update_cell_type_changes(const string& cellName, const string& oldCellTypeName, const string& newCellTypeName);
     void revertCellTypeChanges(bool reset_changes);
+    void resetCellTypeChange(const string& cellName);
     // void writeCellTypeChanges(const string& filename);
     bool changeCellType(const string& cellName, const string& newCellTypeName, bool updateMapping = true);
     bool changeCellTypeByPower(const string& cellName, float targetPower);

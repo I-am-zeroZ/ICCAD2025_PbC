@@ -151,6 +151,12 @@ class GateSizer:
         """
         return self.rawdb.get_cell_type_name(cell_name)
     
+    def reset_cell_type_change(self, cell_name: str) -> bool:
+        """
+        Reset the cell type change for a given cell.
+        """
+        return self.rawdb.reset_cell_type_change(cell_name)
+        
     def increase_cell_size(self, cell_name: str) -> bool:
         """
         Increase the cell size by one step (next higher power consumption).
