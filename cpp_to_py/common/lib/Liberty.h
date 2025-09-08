@@ -86,6 +86,7 @@ public:
     unordered_map<string, LutTemplate *> lut_templates_;
     unordered_map<string, LibertyCell *> lib_cells_;
 
+    unordered_map<string, vector<string>> lib_cells_base_type2sizes_; // AOI22x1_ASAP7_75t_L -> AOI22, ASAP7_75t_L
     // Store BUS types
     unordered_map<string, pair<int, int>> bus_types_; // <bus_name, <bit_from, bit_to>>
 
@@ -94,6 +95,7 @@ public:
     void read(const string &file);
     void finish_read();
     void finish_port_read(LibertyPort *liberty_port);
+    void write_cell_types_csv(const std::string& file) const;
 
 public:
     LibertyCell *extractLibertyCell(token_iterator &, const token_iterator);

@@ -41,6 +41,60 @@ void Cell::ctype(CellType* t) {
     }
 }
 
+ void Cell::changeCellType(CellType* newType) {
+     if (!newType) {
+         logger.error("Cannot change to null cell type");
+         return;
+     }
+     
+     CellType* oldType = _type;
+     std::string oldTypeName = oldType ? oldType->name : "unknown";
+     
+     if (_type) {
+         // Check pin compatibility
+         if (_type->pins.size() != newType->pins.size()) {
+             logger.error("Pin count mismatch: old type has %zu pins, new type has %zu pins", 
+                         _type->pins.size(), newType->pins.size());
+             return;
+         }
+         
+         // Validate pin names and directions match
+         for (size_t i = 0; i < _type->pins.size(); ++i) {
+             if (_type->pins[i]->name() != newType->pins[i]->name()) {
+                 logger.error("Pin name mismatch at position %zu: '%s' vs '%s'", 
+                             i, _type->pins[i]->name().c_str(), newType->pins[i]->name().c_str());
+                 return;
+             }
+             if (_type->pins[i]->direction() != newType->pins[i]->direction()) {
+                 logger.error("Pin direction mismatch for pin '%s'", _type->pins[i]->name().c_str());
+                 return;
+             }
+         }
+         
+         // Update reference counts
+         --(_type->usedCount);
+         
+         // Clean up existing pins
+        //  for (Pin* pin : _pins) {
+        //      delete pin;
+        //  }
+        //  _pins.clear();
+     }
+     
+     // Set new type
+     _type = newType;
+     ++(_type->usedCount);
+     
+     // Create new pins with updated capacitance information
+    //  _pins.resize(_type->pins.size(), nullptr);
+    //  for (unsigned i = 0; i != _pins.size(); ++i) {
+    //      _pins[i] = new Pin(this, i);
+    //  }
+     
+     logger.info("Successfully changed cell '%s' type from '%s' to '%s'", 
+                _name.c_str(), oldTypeName.c_str(), newType->name.c_str());
+ }
+
 int Cell::lx() const { return _lx; }
 int Cell::ly() const { return _ly; }
 int Cell::orient() const { return _orient; }

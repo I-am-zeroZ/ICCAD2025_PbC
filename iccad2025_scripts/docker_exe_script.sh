@@ -14,7 +14,7 @@ fi
 
 DOCKER_IMAGE=samuel21119/iccad2025:offical_iccad25_probc_env
 SOLDIR_ABS=$1
-SETUP_TIMEOUT=30
+SETUP_TIMEOUT=300
 
 docker run --rm \
 --gpus all \

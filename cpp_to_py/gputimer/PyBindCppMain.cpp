@@ -48,6 +48,8 @@ std::shared_ptr<gt::GPUTimer> create_gputimer(const py::dict& kwargs,
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<gt::GPUTimer, std::shared_ptr<gt::GPUTimer>>(m, "GPUTimer")
         .def(pybind11::init<std::shared_ptr<gt::GTDatabase>, std::shared_ptr<gt::TimingTorchRawDB>>())
+        .def("get_arc_delay_with_metadata", &gt::GPUTimer::get_arc_delay_with_metadata)
+        .def("get_all_propagation_pin_names", &gt::GPUTimer::get_all_propagation_pin_names)// This function returns all propagation pin names
         .def("time_unit", &gt::GPUTimer::time_unit)
         .def("read_spef", &gt::GPUTimer::read_spef)
         .def("init", &gt::GPUTimer::initialize)
@@ -72,6 +74,9 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("report_K_path", &gt::GPUTimer::report_K_path, py::return_value_policy::copy)
         .def("report_criticality", &gt::GPUTimer::report_criticality, py::return_value_policy::copy)
         .def("report_criticality_threshold", &gt::GPUTimer::report_criticality_threshold, py::return_value_policy::copy)
+        // Gate sizing support
+        .def("update_timing_luts_for_cell_change", &gt::GPUTimer::updateTimingLUTsForCellChange)
+        .def("commit_update_cell_timing_data", &gt::GPUTimer::commitUpdateCellTimingData)
         .def("report_pin_at_LSE", &gt::GPUTimer::report_pin_at_LSE, py::return_value_policy::move)
         .def("report_pin_slack_grad", &gt::GPUTimer::report_pin_slack_grad, py::return_value_policy::move)
         ;

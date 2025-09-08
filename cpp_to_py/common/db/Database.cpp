@@ -16,6 +16,10 @@
 #include "SiteMap.h"
 #include "Via.h"
 #include "common/lib/Liberty.h"
+#include "common/utils/utils.h"
+#include <limits>
+#include <algorithm>
+#include <string>
 
 #include <omp.h>
 
@@ -88,6 +92,7 @@ void Database::load() {
         }
         lib->read(setting.CellLib);
         lib->finish_read();
+        // lib->write_cell_types_csv("cell_types.csv");
         cell_libs_[gt::MIN] = lib;
         cell_libs_[gt::MAX] = cell_libs_[gt::MIN];
         liberty_read = true;
@@ -102,6 +107,8 @@ void Database::load() {
         lib_max->read(setting.CellLib_MAX);
         lib_min->finish_read();
         lib_max->finish_read();
+        // lib_min->write_cell_types_csv("cell_types_min.csv");
+        // lib_max->write_cell_types_csv("cell_types_max.csv");        
         cell_libs_[gt::MIN] = lib_min;
         cell_libs_[gt::MAX] = lib_max;
         liberty_read = true;
@@ -113,6 +120,7 @@ void Database::load() {
             lib->read(setting.LibFiles[i]);
         }
         lib->finish_read();
+        // lib->write_cell_types_csv("cell_types.csv");
         cell_libs_[gt::MIN] = lib;
         cell_libs_[gt::MAX] = cell_libs_[gt::MIN];
         liberty_read = true;
@@ -126,6 +134,80 @@ void Database::load() {
         def_read = true;
     }
 
+    
+    for (auto &single_cell : name_cells) {
+        // get first string before _
+        auto cell_base_type = get_cell_base_type(single_cell.second->ctype()->name);
+        string cell_base_name = std::get<0>(cell_base_type) + std::get<1>(cell_base_type);
+        auto &cell_sizes = cell_libs_[gt::MIN]->lib_cells_base_type2sizes_[cell_base_name];
+        // Sort cell sizes from small to large based on numeric multiplier
+        std::sort(cell_sizes.begin(), cell_sizes.end(), [&](const string& a, const string& b) {
+            // Extract size multiplier from cell names (e.g., "x2", "x4", "x10")
+            auto get_size_multiplier = [](const string& cell_name) -> double {
+                size_t pos_x = cell_name.find('x');
+                size_t pos_p = cell_name.find('p');
+                if (pos_x == string::npos) {
+                    // Debug: log cell names that don't have 'x'
+                    logger.debug("Cell name without 'x': %s", cell_name.c_str());
+                    return 0;
+                }
+                
+                size_t pos_under = cell_name.find('_', pos_x + 1);
+                if (pos_under == string::npos) {
+                    // Debug: log cell names that don't have '_' after 'x'
+                    logger.debug("Cell name without '_' after 'x': %s", cell_name.c_str());
+                    return 0;
+                }
+                
+                string size_part = cell_name.substr(pos_x + 1, pos_under - pos_x - 1);
+
+                // 'p' symbolizes the decimal point
+                if(pos_p != string::npos)
+                {
+                    string int_part = size_part.substr(0, pos_p - pos_x - 1);
+                    size_part = (int_part.empty() ? "0" : int_part) + "." + size_part.substr(pos_p - pos_x);
+                }
+                
+                // Handle "f" suffix (fast variant) - treat as decimal
+                if (size_part.back() == 'f') {
+                    size_part.pop_back();
+                }
+                
+                // Safe string to int conversion with error handling
+                try {
+                    if (size_part.empty()) {
+                        logger.debug("Empty size part for cell: %s", cell_name.c_str());
+                        return 0;
+                    }
+                    
+                    // Check if the string contains only digits
+                    // if (size_part.find_first_not_of("0123456789") != string::npos) {
+                    //     logger.debug("Non-numeric size part '%s' for cell: %s", size_part.c_str(), cell_name.c_str());
+                    //     return 0; // Return 0 for non-numeric strings
+                    // }
+                    
+                    double result = std::stod(size_part);
+                    return result;
+                } catch (const std::exception& e) {
+                    logger.debug("Exception converting size part '%s' for cell: %s - %s", size_part.c_str(), cell_name.c_str(), e.what());
+                    return 0.0; // Return 0 for any conversion errors
+                }
+            };
+            
+            double size_a = get_size_multiplier(a);
+            double size_b = get_size_multiplier(b);
+            
+            // If both have the same numeric size, sort alphabetically to maintain consistent ordering
+            if (fabs(size_a - size_b) < 1e-6) {
+                return a < b;
+            }
+            
+            return size_a < size_b;
+        });
+    }
+
+        
+
     if (setting.Size != "") {
         readSize(setting.Size);
     }
@@ -138,6 +220,8 @@ void Database::load() {
     if (setting.Verilog != "") {
         readVerilog_yy(setting.Verilog);
     }
+
+    
 
     logger.info("Finish loading rawdb");
 }
@@ -230,7 +314,7 @@ void Database::clearDesign() {
     }
 }
 
-void Database::save(const std::string_view given_prefix, const std::string_view format) {
+void Database::save(const std::string_view given_prefix, const std::string_view format, bool inplace_changes) {
     std::string filename;
     std::string_view format_write(setting.Format);
     if (format != "") {
@@ -265,7 +349,7 @@ void Database::save(const std::string_view given_prefix, const std::string_view 
             writeBSPl(filename);
         }
     } else if (format_write == "lefdef" && filename != "") {
-        writeICCAD2017(setting.DefFile, filename);
+        writeICCAD2017(setting.DefFile, filename, inplace_changes);
     } else {
         std::cout << "[Error] Cannot save placement! filename: " << filename << " format: " << setting.Format
                   << std::endl;
@@ -1370,4 +1454,493 @@ void Database::checkDRCError() {
         logger.info("#M%u overlaps = %d", i + 1, nOverlapErrors[i]);
         logger.info("#M%u spacings = %d", i + 1, nSpacingErrors[i]);
     }
+}
+
+/***** Gate Sizing API *****/
+void Database::_update_cell_type_changes(const string& cellName, const string& oldCellTypeName, const string& newCellTypeName) {
+    if (cell_type_changes.count(cellName) == 0) {
+        // cell_type_changes[cellName] = {oldCellTypeName, newCellTypeName};
+        cell_type_changes[cellName] = make_tuple(oldCellTypeName, newCellTypeName, eco_command_count++);
+    }else {
+        // cell_type_changes[cellName].second = newCellTypeName;
+        std::get<1>(cell_type_changes[cellName]) = newCellTypeName;
+    }
+}
+
+void Database::revertCellTypeChanges(bool reset_changes) {
+    for (const auto& [cellName, cellTypeChange] : cell_type_changes) {
+        changeCellType(cellName, std::get<0>(cellTypeChange), false);
+        if (reset_changes) {
+            cell_type_changes.erase(cellName);
+        }
+    }
+}
+
+void Database::resetCellTypeChange(const string& cellName) {
+    if (cell_type_changes.count(cellName) == 0) {
+        logger.error("Cell type changes not found for cell: %s", cellName.c_str());
+        return;
+    }
+    changeCellType(cellName, std::get<0>(cell_type_changes[cellName]), false);
+    cell_type_changes.erase(cellName);
+}
+
+void Database::writeEcoCommands(const string& filename)
+{
+    // put the command strings together
+    vector<std::pair<int, string>> eco_commands;
+    for (const auto& [cellName, cellTypeChange] : cell_type_changes) {
+        eco_commands.emplace_back(std::get<2>(cellTypeChange), "size_cell " + cellName + " " + std::get<1>(cellTypeChange));
+    }
+
+    for (const auto& [pin_names, buf_type, buf_name, new_buf_net_name, eco_id] : buffer_insertions) {
+        string pin_names_str = "{";
+        for (auto& str : pin_names)
+        {
+            pin_names_str += str;
+            if(str != pin_names.back()) {
+                pin_names_str += " ";
+            }
+            else {
+                pin_names_str += "}";
+            }
+        }
+
+        // insert_buffer <{one or more load pin names}> <library buffer name> <new buffer cell name> <new buffered net name>
+        eco_commands.emplace_back(eco_id, "insert_buffer " + pin_names_str + " " + buf_type + " " + buf_name + " " + new_buf_net_name);
+    }
+
+    // sort eco_commands by eco_id
+    std::sort(eco_commands.begin(), eco_commands.end(), [](const auto& a, const auto& b) {
+        return a.first < b.first;
+    });
+
+    // Write eco_commands to file
+    std::ofstream file(filename);
+    for (const auto& [eco_id, command] : eco_commands) {
+        file << command << '\n';
+    }
+    file.close();
+}
+
+// void Database::writeCellTypeChanges(const string& filename) {
+//     std::ofstream file(filename);
+//     for (const auto& [cellName, cellTypeChange] : cell_type_changes) {
+//         // file << "size_cell " << cellName << " " << cellTypeChange.second << '\n';
+//         file << "size_cell " << cellName << " " << std::get<1>(cellTypeChange) << '\n';
+//     }
+//     file.close();
+// }
+
+bool Database::changeCellType(const string& cellName, const string& newCellTypeName, bool updateMapping) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return false;
+    }
+    
+    CellType* newCellType = getCellType(newCellTypeName);
+    if (!newCellType) {
+        logger.error("Cell type not found: %s", newCellTypeName.c_str());
+        return false;
+    }
+    
+    // Use the cell's changeCellType method which handles pin compatibility and cleanup
+    string oldCellTypeName = cell->ctype()->name;
+    cell->changeCellType(newCellType);
+    if (updateMapping) {
+        _update_cell_type_changes(cellName, oldCellTypeName, newCellTypeName);
+    }
+    
+    return true;
+}
+
+bool Database::changeCellTypeByPower(const string& cellName, float targetPower) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return false;
+    }
+    
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded, cannot perform power-based sizing");
+        return false;
+    }
+    
+    string bestCellType = getBestCellSizeByPower(cellName, targetPower);
+    if (bestCellType.empty()) {
+        return false;
+    }
+    
+    return changeCellType(cellName, bestCellType);
+}
+
+vector<string> Database::getAvailableCellSizes(const string& cellName) {
+    vector<string> sizes;
+    
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return sizes;
+    }
+    
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded");
+        return sizes;
+    }
+    
+    auto cell_base_type = get_cell_base_type(cell->ctype()->name);
+    string cell_base_name = std::get<0>(cell_base_type) + std::get<1>(cell_base_type);
+    
+    return cell_libs_[gt::MIN]->lib_cells_base_type2sizes_[cell_base_name];
+}
+
+float Database::getCellPower(const string& cellTypeName) {
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded");
+        return -1.0f;
+    }
+    
+    auto it = cell_libs_[gt::MIN]->lib_cells_.find(cellTypeName);
+    if (it == cell_libs_[gt::MIN]->lib_cells_.end()) {
+        logger.error("Cell type not found in liberty library: %s", cellTypeName.c_str());
+        return -1.0f;
+    }
+    
+    auto& power_list = it->second->leakage_powers_;
+    float max_power = 0.0f;
+    for (auto& power : power_list) {
+        max_power = std::max(max_power, power);
+    }
+    
+    return max_power;
+}
+
+string Database::getCellTypeName(const string& cellName) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return "";
+    }
+    
+    if (!cell->ctype()) {
+        logger.error("Cell %s has no cell type", cellName.c_str());
+        return "";
+    }
+    
+    return cell->ctype()->name;
+}
+
+string Database::getCellClassName(const string& cellName) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return "";
+    }
+
+    if (!cell->ctype()) {
+        logger.error("Cell %s has no cell type", cellName.c_str());
+        return "";
+    }
+
+    return cell->ctype()->cls;
+}
+
+string Database::getBestCellSizeByPower(const string& cellName, float targetPower) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return "";
+    }
+    
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded");
+        return "";
+    }
+    
+    auto cell_base_type = get_cell_base_type(cell->ctype()->name);
+    string cell_base_name = std::get<0>(cell_base_type) + std::get<1>(cell_base_type);
+    
+    auto& cell_sizes = cell_libs_[gt::MIN]->lib_cells_base_type2sizes_[cell_base_name];
+    
+    string best_cell_type = "";
+    float best_power_diff = std::numeric_limits<float>::max();
+    
+    for (const auto& size : cell_sizes) {
+        float cell_power = getCellPower(size);
+        
+        if (cell_power >= 0.0f) {
+            float power_diff = std::abs(cell_power - targetPower);
+            if (power_diff < best_power_diff) {
+                best_power_diff = power_diff;
+                best_cell_type = size;
+            }
+        }
+    }
+    
+    if (best_cell_type.empty()) {
+        logger.error("No suitable cell size found for target power %.4f", targetPower);
+        return "";
+    }
+    
+    logger.info("Best cell size for target power %.4f: %s (actual power: %.4f)", 
+                targetPower, best_cell_type.c_str(), getCellPower(best_cell_type));
+    
+    return best_cell_type;
+}
+
+string Database::increaseCellSize(const string& cellName) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return "";
+    }
+    
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded");
+        return "";
+    }
+    
+    // Get current cell power
+    string currentCellType = cell->ctype()->name;
+    
+    
+    // Get available sizes
+    vector<string> availableSizes = getAvailableCellSizes(cellName);
+    if (availableSizes.empty()) {
+        logger.error("No available sizes for cell: %s", cellName.c_str());
+        return "";
+    }
+    
+    string nextSizeUp = "";
+    // Find the next higher power cell (the next cell in the sorted list)
+    for (int i = 0; i < availableSizes.size(); i++) {
+        if (availableSizes[i] == currentCellType) {
+            if (i < availableSizes.size() - 1) {
+                nextSizeUp = availableSizes[i + 1];
+                break;
+            }
+        }
+    }
+   
+    
+    if (nextSizeUp.empty()) {
+        logger.info("Cell %s is already at maximum size: %s", cellName.c_str(), currentCellType.c_str());
+        return currentCellType;
+    }
+    
+    // Change to the next larger size
+    bool status = changeCellType(cellName, nextSizeUp);
+    if (status) {
+        logger.verbose("Increased cell %s size from %s (%.4e) to %s (%.4e)", 
+                    cellName.c_str(), currentCellType.c_str(), getCellPower(currentCellType),
+                    nextSizeUp.c_str(), getCellPower(nextSizeUp));
+    }
+    if (!status)
+        return "";
+    return nextSizeUp;
+}
+
+string Database::decreaseCellSize(const string& cellName) {
+    Cell* cell = getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return "";
+    }
+    
+    if (!liberty_read) {
+        logger.error("Liberty file not loaded");
+        return "";
+    }
+    
+    // Get current cell power
+    string currentCellType = cell->ctype()->name;
+    
+    
+    // Get available sizes
+    vector<string> availableSizes = getAvailableCellSizes(cellName);
+    if (availableSizes.empty()) {
+        logger.error("No available sizes for cell: %s", cellName.c_str());
+        return "";
+    }
+    
+    // Find the next lower power cell (largest power that is smaller than current)
+    string nextSizeDown = "";
+    for (int i = 0; i < availableSizes.size(); i++) {
+        if (availableSizes[i] == currentCellType) {
+            if (i > 0) {
+                nextSizeDown = availableSizes[i - 1];
+                break;
+            }
+        }
+    }
+    
+    if (nextSizeDown.empty()) {
+        logger.info("Cell %s is already at minimum size", cellName.c_str());
+        return "";
+    }
+    
+    // Change to the next smaller size
+    bool status = changeCellType(cellName, nextSizeDown);
+    if (status) {
+        logger.info("Decreased cell %s size from %s (%.4e) to %s (%.4e)", 
+                    cellName.c_str(), currentCellType.c_str(), getCellPower(currentCellType),
+                    nextSizeDown.c_str(), getCellPower(nextSizeDown));
+    }
+
+    if (!status) {
+        return "";
+    }
+    return nextSizeDown;
+}
+
+// buffering APIS
+bool Database::insertBuffer(
+    const string& bufferName,    // Name for new buffer instance
+    const string& bufferType,    // Cell type name for buffer (e.g., "BUF_X1")
+    const string& net_name,                 // Source net to buffer
+    vector<string> sink_pin_names,       // Sink pins to move to new net
+    int bufferX,                 // X coordinate for buffer placement
+    int bufferY                  // Y coordinate for buffer placement
+) {
+
+    // 1. Get buffer cell type
+    CellType* bufferCellType = getCellType(bufferType);
+    if (!bufferCellType) {
+        logger.error("Buffer cell type %s not found", bufferType.c_str());
+        return false;
+    }
+
+    // 2. Create buffer cell instance
+    Cell* bufferCell = addCell(bufferName, bufferCellType);
+    if (!bufferCell) {
+        logger.error("Failed to create buffer cell %s", bufferName.c_str());
+        return false;
+    }
+
+    // 3. Place the buffer
+    bufferCell->place(bufferX, bufferY);
+    bufferCell->region = regions[0];
+
+    // 4. Create new net for buffer output
+    string outNetName = bufferName + "_out";
+    Net* outNet = addNet(outNetName);
+    Net* srcNet = getNet(net_name);
+
+    if (!outNet) {
+        logger.error("Failed to create output net %s", outNetName.c_str());
+        return false;
+    }
+
+    // 5. Find buffer input and output pins
+    Pin* bufferInPin = nullptr;
+    Pin* bufferOutPin = nullptr;
+    for (unsigned i = 0; i < bufferCell->numPins(); ++i) {
+        Pin* pin = bufferCell->pin(i);
+        if (pin->type->direction() == 'i' && pin->type->type() == 's') {  // Input pin
+            bufferInPin = pin;
+        } else if (pin->type->direction() == 'o') {  // Output pin
+            bufferOutPin = pin;
+        }
+    }
+
+    if (!bufferInPin || !bufferOutPin) {
+        logger.error("Buffer %s missing input or output pin", bufferName.c_str());
+        return false;
+    }
+
+    // 6. Connect buffer input to source net
+    bufferInPin->net = srcNet;
+    bufferInPin->is_connected = true;
+    srcNet->pins.push_back(bufferInPin);
+
+    // 7. Connect buffer output to new net
+    bufferOutPin->net = outNet;
+    bufferOutPin->is_connected = true;
+    outNet->pins.push_back(bufferOutPin);
+
+    // 8. Move sink pins from source net to output net
+    for (string sink_name : sink_pin_names) {
+        Pin* sink = nullptr;
+        for (Pin* pin : srcNet->pins) {
+            if (pin->name == sink_name) {
+                sink = pin;
+                break;
+            }
+        }
+        if (!sink) {
+            logger.error("Sink pin %s not found in net %s", sink_name.c_str(), net_name.c_str());
+            continue;
+        }
+
+        // Remove from source net
+        auto it = std::find(srcNet->pins.begin(), srcNet->pins.end(), sink);
+        if (it != srcNet->pins.end()) {
+            srcNet->pins.erase(it);
+        }
+
+        // Add to output net
+        sink->net = outNet;
+        outNet->pins.push_back(sink);
+    }
+
+    // 9: Record buffer insertion
+    std::tuple<vector<string>, string, string, string, int> tup = {sink_pin_names, bufferType, bufferName, outNet->name, eco_command_count++};
+    buffer_insertions.push_back(tup);
+
+    return true;
+}
+
+bool Database::test_buffering()
+{
+    string buffer_type = "BUFx12_ASAP7_75t_R";
+    // randomly pick a net
+    Net* net = nets[rand() % nets.size()];
+    logger.info("Selected net for buffering: %s", net->name.c_str());
+
+    // randomly pick a pin from net
+    // make sure the pin is an input pin
+    Pin* sink_pin;
+    for (auto& pin : net->pins)
+    {
+        if (pin->type->direction() == 'i') {
+            sink_pin = pin;
+        }
+    }
+    if (!sink_pin)
+        logger.error("No suitable sink pin found for buffering");
+    else
+        logger.info("Selected sink pin for buffering: %s", sink_pin->name.c_str());
+
+    // find the src pin of net
+    Pin* src_pin = nullptr;
+    for (Pin* pin : net->pins) {
+        if (pin->type->direction() == 'i') {
+            src_pin = pin;
+            break;
+        }
+    }
+
+    // find the pos of the src pin
+    int src_x, src_y;
+    src_pin->getPinCenter(src_x, src_y);
+
+    // find the pos of the sink pin
+    int sink_x, sink_y;
+    sink_pin->getPinCenter(sink_x, sink_y);
+
+    int x = (src_x + sink_x) / 2;
+    int y = (src_y + sink_y) / 2;
+
+    string buffer_name = "test_buf";
+
+    logger.info("Number of nets before buffering: %zu", nets.size());
+
+    // Call the insertBuffer function with the selected parameters
+    bool success = insertBuffer(buffer_name, buffer_type, net->name, { sink_pin->name }, x, y);
+
+    // print out the number of nets after buffering
+    logger.info("Number of nets after buffering: %zu", nets.size());
+
+    return success;
 }

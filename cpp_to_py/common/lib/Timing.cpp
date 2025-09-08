@@ -161,4 +161,14 @@ TimingType findTimingType(const std::string type_name) {
     return timing_type_name_map.find(type_name, TimingType::unknown);
 }
 
+std::string getTimingTypeName(TimingType type) {
+    string str = timing_type_name_map.find(type);
+    return str;
+}
+
+std::string getTimingSenseName(TimingSense sense) {
+    string str = timing_sense_name_map.find(sense);
+    return str;
+}
+
 };  // namespace gt

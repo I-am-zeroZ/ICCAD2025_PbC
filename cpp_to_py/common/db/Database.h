@@ -135,6 +135,42 @@ public:
     void reserveSNets(const size_t n) { snets.reserve(n); }
     SNet* addSNet(const string& name);
 
+    // Record the order in which each eco commands were applied
+    int eco_command_count = 0;
+    void writeEcoCommands(const string& filename);
+
+    // Buffering API
+    //<{one or more load pin names}> <library buffer name>
+    // <new buffer cell name> <new buffered net name> <eco_id>
+    vector<std::tuple<vector<string>, string, string, string, int>> buffer_insertions;
+    bool insertBuffer(
+    const string& bufferName,    // Name for new buffer instance
+    const string& bufferType,    // Cell type name for buffer (e.g., "BUF_X1")
+    const string& net_name,                 // Source net to buffer
+    vector<string> sink_pin_names,       // Sink pins to move to new net
+    int bufferX,                 // X coordinate for buffer placement
+    int bufferY                  // Y coordinate for buffer placement
+    );
+    bool test_buffering();
+    // void writeBufferInsertion(const string& filename);
+
+    // Gate sizing API
+    // std::unordered_map<std::string, std::pair<std::string, std::string>> cell_type_changes;
+    std::unordered_map<std::string, std::tuple<std::string, std::string, int>> cell_type_changes; // <cell_name, <old_type, new_type, eco_id>>
+    void _update_cell_type_changes(const string& cellName, const string& oldCellTypeName, const string& newCellTypeName);
+    void revertCellTypeChanges(bool reset_changes);
+    void resetCellTypeChange(const string& cellName);
+    // void writeCellTypeChanges(const string& filename);
+    bool changeCellType(const string& cellName, const string& newCellTypeName, bool updateMapping = true);
+    bool changeCellTypeByPower(const string& cellName, float targetPower);
+    vector<string> getAvailableCellSizes(const string& cellName);
+    float getCellPower(const string& cellTypeName);
+    string getBestCellSizeByPower(const string& cellName, float targetPower);
+    string getCellTypeName(const string& cellName);
+    string getCellClassName(const string& cellName);    
+    string increaseCellSize(const string& cellName); // return the new cell type name
+    string decreaseCellSize(const string& cellName); // return the new cell type name
+
     Layer* getRLayer(const int index);
     const Layer* getCLayer(const unsigned index) const;
     Layer* getLayer(const string& name);
@@ -179,17 +215,17 @@ public:
     void load();
     void setup();  // call after read
     void reset();
-    void save(const std::string_view given_prefix, const std::string_view format);
+    void save(const std::string_view given_prefix, const std::string_view format, bool inplace_changes=false);
 
     /* defined in io/file_lefdef_db.cpp */
 public:
     bool readLEF(const std::string& file);
     bool readDEF(const std::string& file);
     bool readDEFPG(const string& file);
-    bool writeDEF(const std::string& file);
-    bool writeICCAD2017(const string& inputDef, const string& outputDef);
-    bool writeICCAD2017(const string& outputDef);
-    bool writeComponents(std::ofstream& ofs);
+    bool writeDEF(const std::string& file, bool inplace_changes=false);
+    bool writeICCAD2017(const string& inputDef, const string& outputDef, bool inplace_changes=false);
+    bool writeICCAD2017(const string& outputDef, bool inplace_changes=false);
+    bool writeComponents(std::ofstream& ofs, bool inplace_changes);
     bool writeNets(std::ofstream& ofs);
     bool writeBuffer(std::ofstream& ofs, const string& line);
     void writeBufferFlush(std::ofstream& ofs);

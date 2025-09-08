@@ -145,4 +145,60 @@ void GPUTimer::update_endpoints() {
     endpoint_slacks = torch::cat({endpoints0, endpoints1}, 0).contiguous();
 }
 
+void GPUTimer::updateTimingLUTsForCellChange(const std::string& cellName, 
+    const std::string& oldCellType, 
+    const std::string& newCellType) {
+    // Update the GTDatabase timing_arc_id_map for the cell change
+    gtdb.updateCellTimingData(cellName, oldCellType, newCellType);
+    
+    logger.info("Updated timing data for cell %s changed from %s to %s", 
+                cellName.c_str(), oldCellType.c_str(), newCellType.c_str());
+}
+
+void GPUTimer::commitUpdateCellTimingData() {
+    logger.info("Committing cell timing data updates...");
+    
+    // Update LUT data with new cell timing characteristics
+    gtdb.updateLUTData();
+    
+    // Apply the LUT updates to the existing allocator without rebuilding
+    if (allocator && !gtdb.lut_updates_pending.empty()) {
+        logger.info("Applying %zu LUT updates to existing allocator", gtdb.lut_updates_pending.size());
+        
+        for (const auto& update : gtdb.lut_updates_pending) {
+            int timing_idx = update.old_timing_arc_idx;
+            TimingArc* new_timing_arc = update.new_timing_arc;
+            
+            // Update each LUT type for this timing arc
+            allocator->UpdateSingleLUT(timing_idx, 0, new_timing_arc->cell_delay_[0]);    // cell_delay rise
+            allocator->UpdateSingleLUT(timing_idx, 1, new_timing_arc->cell_delay_[1]);    // cell_delay fall
+            allocator->UpdateSingleLUT(timing_idx, 2, new_timing_arc->transition_[0]);    // transition rise
+            allocator->UpdateSingleLUT(timing_idx, 3, new_timing_arc->transition_[1]);    // transition fall
+            allocator->UpdateSingleLUT(timing_idx, 4, new_timing_arc->constraint_[0]);    // constraint rise
+            allocator->UpdateSingleLUT(timing_idx, 5, new_timing_arc->constraint_[1]);    // constraint fall
+            
+            logger.debug("Updated LUT data for timing arc %d", timing_idx);
+        }
+        
+        // Copy the updated LUT data to GPU without changing offsets
+        allocator->CopyUpdatedLUTsToGPU();
+        
+        // Clear the pending updates
+        gtdb.lut_updates_pending.clear();
+        
+        logger.info("Successfully updated x_array, y_array, and table_array with new LUT data");
+    }
+
+    // Update pin capacitance on GPU
+    cudaMemcpy(pinCap, 
+               gtdb.pin_capacitance.data(), 
+               gtdb.pin_capacitance.size() * sizeof(float), 
+               cudaMemcpyHostToDevice);
+
+    // Synchronize to ensure all GPU transfers are complete
+    cudaDeviceSynchronize();
+    
+    logger.info("Successfully committed cell timing data updates to GPU");
+}
+
 }  // namespace gt

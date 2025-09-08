@@ -147,7 +147,28 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<>())
         .def("load", &db::Database::load)
         .def("setup", &db::Database::setup)
-        .def("reset", &db::Database::reset);
+        .def("reset", &db::Database::reset)
+        // Buffering API
+        .def("insertBuffer", py::overload_cast<const std::string&, const std::string&, 
+            const std::string&, std::vector<std::string>, int, int>(&db::Database::insertBuffer),
+            py::arg("buffer_name"), py::arg("buffer_type"), py::arg("net_name"),
+            py::arg("sink_pin_names"), py::arg("buffer_x"), py::arg("buffer_y"),
+            "Insert a buffer into the design")
+        .def("test_buffering", &db::Database::test_buffering)
+        // Gate sizing API
+        .def("change_cell_type", &db::Database::changeCellType)
+        .def("change_cell_type_by_power", &db::Database::changeCellTypeByPower)
+        .def("get_available_cell_sizes", &db::Database::getAvailableCellSizes)
+        .def("get_cell_power", &db::Database::getCellPower)
+        .def("get_best_cell_size_by_power", &db::Database::getBestCellSizeByPower)
+        .def("get_cell_type_name", &db::Database::getCellTypeName)
+        .def("get_cell_class_name", &db::Database::getCellClassName)
+        .def("increase_cell_size", &db::Database::increaseCellSize)
+        .def("decrease_cell_size", &db::Database::decreaseCellSize)
+        // .def("write_cell_type_changes", &db::Database::writeCellTypeChanges)
+        .def("write_eco_commands", &db::Database::writeEcoCommands)
+        .def("revert_cell_type_changes", &db::Database::revertCellTypeChanges)
+        .def("reset_cell_type_change", &db::Database::resetCellTypeChange);
     bindGPDatabase(m);
     m.def("load_params", &loadParams, "Parse input args to DB and return graph information");
     m.def("create_database", []() { return std::make_shared<db::Database>(); });

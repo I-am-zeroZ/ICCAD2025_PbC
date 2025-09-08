@@ -363,6 +363,69 @@ public:
             cudaFree(d_timing_sense);
         }
     }
+    
+    // Method to update individual LUT data without rebuilding entire allocator
+    __host__ __forceinline__ void UpdateSingleLUT(int timing_idx, int lut_type, Lut* new_lut) {
+        // Calculate the LUT index: timing_idx * 6 + lut_type
+        // lut_type: 0=cell_delay[0], 1=cell_delay[1], 2=transition[0], 3=transition[1], 4=constraint[0], 5=constraint[1]
+        int lut_idx = timing_idx * num_luts_in_timing + lut_type;
+        
+        if (lut_idx >= num_luts || !new_lut) {
+            return;
+        }
+        
+        // Get current offsets for this LUT
+        size_t current_x_offset = x_offset[lut_idx];
+        size_t current_y_offset = y_offset[lut_idx];
+        size_t current_table_offset = table_offset[lut_idx];
+        
+        // Check if new LUT has same dimensions as old one
+        if (new_lut->set_ && 
+            num_x[lut_idx] == new_lut->indices1.size() &&
+            num_y[lut_idx] == new_lut->indices2.size() &&
+            num_table[lut_idx] == new_lut->table.size()) {
+            
+            // Update x_array
+            memcpy(x_array + current_x_offset, new_lut->indices1.data(), 
+                   new_lut->indices1.size() * sizeof(float));
+            
+            // Update y_array  
+            memcpy(y_array + current_y_offset, new_lut->indices2.data(),
+                   new_lut->indices2.size() * sizeof(float));
+            
+            // Update table_array
+            memcpy(table_array + current_table_offset, new_lut->table.data(),
+                   new_lut->table.size() * sizeof(float));
+            
+            // Update template variables if needed
+            if (new_lut->lut_template) {
+                if (new_lut->lut_template->variable1)
+                    lut_template_var[lut_idx * 2] = static_cast<int>(new_lut->lut_template->variable1.value());
+                else
+                    lut_template_var[lut_idx * 2] = -1;
+                if (new_lut->lut_template->variable2)
+                    lut_template_var[lut_idx * 2 + 1] = static_cast<int>(new_lut->lut_template->variable2.value());
+                else
+                    lut_template_var[lut_idx * 2 + 1] = -1;
+            }
+            
+            allocated[lut_idx] = true;
+        } else if (!new_lut->set_) {
+            // Mark as not allocated if new LUT is not set
+            allocated[lut_idx] = false;
+        }
+        // Note: If dimensions don't match, we would need to rebuild the entire allocator
+    }
+    
+    // Method to copy updated LUT data to GPU
+    __host__ __forceinline__ void CopyUpdatedLUTsToGPU() {
+        // Copy updated arrays to GPU
+        cudaMemcpy(d_x_array, x_array, x_size * sizeof(float), cudaMemcpyHostToDevice);
+        cudaMemcpy(d_y_array, y_array, y_size * sizeof(float), cudaMemcpyHostToDevice);
+        cudaMemcpy(d_table_array, table_array, table_size * sizeof(float), cudaMemcpyHostToDevice);
+        cudaMemcpy(d_lut_template_var, lut_template_var, num_luts * 2 * sizeof(int), cudaMemcpyHostToDevice);
+        cudaMemcpy(d_allocated, allocated, num_luts * sizeof(bool), cudaMemcpyHostToDevice);
+    }
 
     __host__ ~GPULutAllocator() { freeMem(); }
 };

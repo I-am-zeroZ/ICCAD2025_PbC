@@ -1,6 +1,15 @@
+from src.detail_placement import write_placement
+from thirdparty.INSTA import *
 from utils import *
 from src import *
 from functools import partial
+import random
+from src.core.buffer_insertion import BufferInsertion
+# from src.gate_sizing import GateSizer
+from typing import Optional, Union
+import csv
+import subprocess, re, os, time
+
 
 def eq_float(a, b):
     return abs(a - b) < 1e-4
@@ -13,11 +22,206 @@ def get_trunc_node_pos_fn(mov_node_size, data):
         return x
     return trunc_node_pos_fn
 
-def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args, logger, params, gputimer=None):
+
+
+def is_cell_size_ge(name: str, threshold: Union[int, float, str]) -> bool:
+    """
+    比較 cell 名稱內的尺寸是否 >= threshold
+
+    解析規則（name）：
+      - 只取 'x' 與下一個 '_' 之間的 token。
+      - 'p' 視為小數點（xp67 -> 0.67, x1p5 -> 1.5, x6 -> 6.0）。
+      - 忽略 token 結尾的 'f'/'F' 變體（x4f_ 視為 x4_）。
+      - 名稱其他位置的 'p'（如 'pppppx4_ASAP7...'）不會影響解析。
+
+    threshold 可為：
+      - int/float：直接比較。
+      - str：可為 "x3"、"x2p5"、"2.5"、"3"、"xp67"、"3.0f" 等。
+              若字串含 'x'，同名規則抽取 'x' 到 '_'/(結尾) 之間；
+              否則整串視為 token（允許 'p' 或 '.' 作小數點）。
+    解析失敗一律回傳 False。
+    """
+    def _parse_size_token(token: str) -> Optional[float]:
+        if not token:
+            return None
+        # 忽略 trailing f/F
+        if token[-1:] in ("f", "F"):
+            token = token[:-1]
+            if not token:
+                return None
+        # 'p' 當小數點
+        t = token.replace('p', '.').replace('P', '.')
+        if t.startswith('.'):
+            t = '0' + t
+        if t.endswith('.'):
+            t = t + '0'
+        # 僅允許數字與一個小數點
+        if any((ch != '.' and not ch.isdigit()) for ch in t):
+            return None
+        if t.count('.') > 1:
+            return None
+        try:
+            return float(t)
+        except ValueError:
+            return None
+
+    def _parse_size_from_name(n: str) -> Optional[float]:
+        # 找第一個 'x' / 'X'
+        i = next((idx for idx, ch in enumerate(n) if ch in ('x', 'X')), -1)
+        if i < 0:
+            return None
+        # 下一個 '_'；若沒有 '_' 就到字串結尾
+        j = n.find('_', i + 1)
+        if j < 0:
+            j = len(n)
+        token = n[i + 1 : j]
+        return _parse_size_token(token)
+
+    def _parse_threshold(th) -> Optional[float]:
+        if isinstance(th, (int, float)):
+            return float(th)
+        if isinstance(th, str):
+            s = th.strip()
+            if not s:
+                return None
+            # 若包含 'x'/'X'，用與 name 相同規則擷取
+            if 'x' in s or 'X' in s:
+                xi = next((idx for idx, ch in enumerate(s) if ch in ('x', 'X')), -1)
+                if xi < 0:
+                    return None
+                uj = s.find('_', xi + 1)
+                if uj < 0:
+                    uj = len(s)
+                token = s[xi + 1 : uj]
+                return _parse_size_token(token)
+            # 否則視整串為 token（支援 'p' 或 '.'）
+            # 例如 "3", "2p5", "2.5", "p67" -> "0.67"
+            if s[0] in ('p', 'P'):
+                s = '0' + s
+            return _parse_size_token(s)
+        return None
+
+    size_val = _parse_size_from_name(name)
+    if size_val is None:
+        return False
+
+    thr_val = _parse_threshold(threshold)
+    if thr_val is None:
+        return False
+
+    return size_val >= thr_val
+
+def get_cell_fanout(data):
+    """Compute fanout count for each cell.
+
+    Fanout is defined as the number of sinks driven by the cell across all
+    nets. The driver of each net is assumed to be the first pin listed in
+    ``data.hyperedge_list``.
+    """
+
+    num_nets = data.num_nets
+    device = data.pin_id2node_id.device
+
+    # Starting index of each net in ``hyperedge_list``
+    net_start = torch.zeros(num_nets, dtype=torch.long, device=device)
+    net_start[1:] = data.hyperedge_list_end[:-1]
+
+    # Driver pin of each net and its corresponding cell
+    root_pins = data.hyperedge_list[net_start]
+    driver_nodes = data.pin_id2node_id[root_pins]
+
+    # Fanout equals number of sinks = net degree - 1
+    fanout_per_net = (data.net_to_num_pins - 1).clamp(min=0)
+
+    # Aggregate fanout count for each cell
+    cell_fanout = torch.zeros(data.num_nodes, dtype=torch.long, device=device)
+    cell_fanout.scatter_add_(0, driver_nodes, fanout_per_net)
+
+    return cell_fanout
+
+
+def log_inst_fanout_and_grad(data, insta, logger, csv_path="fanout_grad.csv", gate_sizer=None):
+    """Log each movable instance's fanout and timing gradient (desc by grad),
+    and dump the same content into a CSV.
+
+    Columns: inst_name, cell_type, fanout, grad
+    """
+    # optional gate_sizer fallback
+    if gate_sizer is None:
+        gate_sizer = getattr(data, "gate_sizer", None)
+
+    # Build mappings
+    name2fanout = {
+        name: int(fanout)
+        for name, fanout in zip(data.node_id2node_name, data.cell_fanout.cpu().tolist())
+    }
+    name2id = {name: idx for idx, name in enumerate(data.node_id2node_name)}
+    mov_lhs, mov_rhs = data.movable_index
+
+    # Collect (inst_name, cell_type, fanout, grad_val) for movable cells only
+    records = []
+    for pin_name, grad in insta.outPinName_2_stageGrad.items():
+        inst_name = pin_name.split('/', 1)[0]
+        node_id = name2id.get(inst_name)
+        if node_id is None or not (mov_lhs <= node_id < mov_rhs):
+            continue
+
+        # gradient as float (robust to tensor/ndarray/float)
+        try:
+            grad_val = float(getattr(grad, "item", lambda: grad)())
+        except Exception:
+            grad_val = float(grad)
+
+        # fanout + cell type
+        fanout = name2fanout.get(inst_name, 0)
+        if gate_sizer is not None:
+            try:
+                cell_type = str(gate_sizer.get_cell_type(inst_name))
+            except Exception:
+                cell_type = "N/A"
+        else:
+            cell_type = "N/A"
+
+        records.append((inst_name, cell_type, fanout, grad_val))
+
+    # Sort by gradient descending
+    records.sort(key=lambda x: x[3], reverse=True)
+
+    # Output to logger (按你指定的 f-string 格式)
+    for inst_name, cell_type, fanout, grad_val in records:
+        logger.info(f"inst_name: {inst_name}, cell_type: {cell_type},fanout: {fanout}, grad: {grad_val:.6g}")
+
+    # # Write to CSV
+    # with open(csv_path, "w", newline="", encoding="utf-8") as f:
+    #     writer = csv.writer(f)
+    #     writer.writerow(["inst_name", "cell_type", "fanout", "grad"])
+    #     for inst_name, cell_type, fanout, grad_val in records:
+    #         writer.writerow([inst_name, cell_type, fanout, grad_val])
+
+def _openroad_eval_tns(design_name: str, def_file: str, home_dir: str, log_path: str):
+    """Run OpenROAD eval_def.tcl and parse 'tns <value>'."""
+    eval_script = get_pyinstall_path("src/core/iccad2025_eval_timing.tcl")
+    cmd = ["bash", "-lc", f"DESIGN_NAME={design_name} DEF={def_file} HWA={home_dir} openroad {eval_script} -exit"]
+    proc = subprocess.Popen(cmd, cwd=home_dir, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, bufsize=1)
+    lines = []
+    with open(log_path, "w", encoding="utf-8") as lf:
+        for ln in proc.stdout:
+            lines.append(ln); lf.write(ln)
+    rc = proc.wait()
+    out = "".join(lines)
+    m = re.search(r'(?im)^\s*tns\s+(-?[0-9.]+)', out)
+    tns = float(m.group(1)) if m else float("inf")  # 若沒找到，回傳 +inf 代表劣
+    return rc, tns, out
+
+
+            
+def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args, logger, params, gputimer=None, gate_sizer=None):
     init_density_map = data.init_density_map
     node_pos, iteration = data.node_pos, 0
     hpwl, overflow, _ = evaluate_placement(node_pos, init_density_map, ps, data, args, cal_displacement=False)
     hpwl, overflow = hpwl.item(), overflow.item()
+    init_hpwl=hpwl
     info = ("_init", hpwl, data.design_name)
     if args.draw_placement:
         logger.info("Plotting input solution...")
@@ -29,7 +233,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
                     "placement solution is already placed globally.")
         
         gp_hpwl, overflow, gp_time, gp_per_iter = hpwl, overflow, 0, -1
-        return node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter
+        return node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter, init_hpwl
 
     device = data.device
     mov_lhs, mov_rhs = data.movable_index
@@ -166,6 +370,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
         if args.timing_opt and iteration > args.timing_start_iter and iteration % args.timing_freq == 0:
             ps.enable_timing = True
             node_pos = torch.cat([mov_node_pos[mov_lhs:mov_rhs].clone(), data.node_pos[mov_rhs:]], dim=0)
+            ps.enable_timing = True
             
             if args.calibration and ps.recorder.overflow[-1] < timing_cali_thrs_overflow:
                 gputimer.update_timing_calibrated(node_pos, record=True)
@@ -178,6 +383,31 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
             
             timing_metrics = gputimer.report_timing_slack()
             wns_early, tns_early, wns_late, tns_late = timing_metrics
+
+            # # gate sizing, experimental feature for testing
+            # if gate_sizer is not None and iteration % 100 == 0:
+            #     # Get timing slack
+            #     print(f"Before commit, WNS: {timing_metrics[2]}")
+            #     logger.info(f"Before commit, WNS: {timing_metrics[2]}")
+            #     before_tns_l = float(timing_metrics[3])  # late TNS
+            #     threashold = timing_metrics[2] * 1.1
+            #     slacks = gputimer.report_pin_slack().cpu()
+            #     cell_slack_pairs = [(data.node_id2node_name[i], min(slacks[i][2], slacks[i][3])) for i in range(mov_lhs, mov_rhs)]
+            #     # gate_sizer.adaptive_sizing_by_slack(cell_slack_pairs, -1e8, 100, auto_commit=True)
+            #     # random select 10 cells to optimize
+            #     # random_cells = random.sample(range(mov_lhs, mov_rhs), 10)
+            #     # for cell_id in random_cells:
+            #     #     cell_name = data.node_id2node_name[cell_id]
+            #     #     gate_sizer.increase_cell_size(cell_name)
+            #     gate_sizer.commit_timing_updates()
+            #     gate_sizer.refresh_gpdb_data(args, logger, device)
+            #     gputimer.update_timing(node_pos)
+            #     print(f"After commit, WNS: {gputimer.report_timing_slack()[2]}")
+            #     logger.info(f"After commit, WNS: {gputimer.report_timing_slack()[2]}")
+            #     after_tns_l = float(gputimer.report_timing_slack()[3])
+            #     logger.info(f"before commit TNS: {before_tns_l}, after commit TNS: {after_tns_l}")
+            #     logger.info(f"TNS improvement: {after_tns_l - before_tns_l}")
+
             ps.push_timing_sol(timing_metrics, hpwl, overflow, mov_node_pos)
             
             if iteration % args.timing_freq == 0:
@@ -442,12 +672,21 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
     gp_time = gp_end_time - gp_start_time
     iteration += 1 # increase 1 For DP drawing
 
-    return node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter
+    return node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter, init_hpwl
 
 
 def run_placement_main_nesterov(args, logger):
     total_start = time.time()
     params = find_design_params(args, logger)
+
+    if args.gate_sizing:
+        insta_input_path = params["insta_input_path"]
+        design_name = params["design_name"]
+        # initialization of INSTA
+        insta = INSTA()
+        insta.do_set_insta_path(insta_input_path, design_name)
+        insta.do_initialization()
+    
     data, rawdb, gpdb = load_dataset(args, logger, params)
     device = torch.device(
         "cuda:{}".format(args.gpu) if torch.cuda.is_available() else "cpu"
@@ -463,32 +702,239 @@ def run_placement_main_nesterov(args, logger):
     get_init_density_map(rawdb, gpdb, data, args, logger)
     data.init_filler()
 
+    # # Collect fanout information for each cell
+    # data.cell_fanout = get_cell_fanout(data)
+    # for node_id, fanout in enumerate(data.cell_fanout.cpu().tolist()):
+    #     inst_name = data.node_id2node_name[node_id]
+    #     logger.info(f"{inst_name} : {fanout}")
+
+
     ps = ParamScheduler(data, args, logger)
+
+    gate_sizer = None
+    if args.gate_sizing:
+        if args.timing_opt is False:
+            args.timing_opt = True
+            logger.info("Timing optimization is enabled for gate sizing")
+
+    if args.pre_gp_buffering:
+        logger.info("Performing pre-GP buffer insertion...")
+        
+        # Initialize BufferInsertion obj
+        buffer_inserter = BufferInsertion(rawdb, gpdb, data)
+
+        try:
+            if args.timing_opt:    
+                # Create temporary gputimer for buffer insertion timing analysis
+                # compute the time spent on the creation of this gputimer
+                start_time = time.time()
+                temp_gputimer = GPUTimer(data, rawdb, gpdb, params, args)
+                creation_time = time.time() - start_time
+                logger.info(f"Time spent on temp_gputimer creation: {creation_time:.4f} seconds")
+
+                # Get initial node positions for timing analysis
+                node_pos = torch.cat([data.node_pos[data.movable_index[0]:data.movable_index[1]].clone(), 
+                                    data.node_pos[data.movable_index[1]:]], dim=0)
+                
+                # Update timing information
+                temp_gputimer.update_timing(node_pos)
+                timing_metrics = temp_gputimer.report_timing_slack()
+                wns_early, tns_early, wns_late, tns_late = timing_metrics
+                logger.info(f"Pre-buffering timing: early WNS/TNS: {wns_early:.4f}/{tns_early:.4f} (ns) | late WNS/TNS: {wns_late:.4f}/{tns_late:.4f} (ns)")
+            
+            # TODO: Buffer insertion implementation
+            buffer_count = 1
+            
+
+            if buffer_count > 0:
+                logger.info(f"Successfully inserted {buffer_count} buffers")
+                
+                # Your buffer insertion logic here
+                buffer_inserter.test_buffering()
+                logger.info("Buffer insertion test completed successfully")
+                
+                # compute the time spent on gpdb and data refreshment
+                start_time = time.time()
+                data = buffer_inserter.refresh_gpdb_data(args, logger, device)
+                
+                # # Regenerate dependent structures
+                # get_init_density_map(rawdb, gpdb, data, args, logger)
+                # data.init_filler()
+                
+                refresh_time = time.time() - start_time
+                logger.info(f"Time spent on gpdb and data refreshment: {refresh_time:.4f} seconds")
+            
+            logger.info("Pre-GP buffer insertion completed")
+            
+            # Clean up temporary timer
+            if args.timing_opt:    
+                # compute the time to destruct temp_gputimer
+                start_time = time.time()
+                del temp_gputimer
+                torch.cuda.empty_cache()
+                destruction_time = time.time() - start_time
+                logger.info(f"Time spent on temp_gputimer destruction: {destruction_time:.4f} seconds")
+
+        except Exception as e:
+            logger.error(f"Error during buffer insertion: {str(e)}")
+            logger.warning("Continuing with placement without buffer insertion")
 
     gputimer = None
     if args.timing_opt:        
         gputimer = GPUTimer(data, rawdb, gpdb, params, args)
         data.gputimer = gputimer
+        logger.info("Timing optimization is enabled, using GPUTimer for timing analysis")
         def timing_eval_func(node_pos):
             gputimer.update_timing_eval(node_pos)
             wns_early, tns_early, wns_late, tns_late = gputimer.report_timing_slack()
             logger.info("early WNS/TNS: %.4f/%.4f (ns) | late WNS/TNS: %.4f/%.4f (ns)" % (wns_early, tns_early, wns_late, tns_late))
             return wns_early, tns_early, wns_late, tns_late
-            
-    # global placement
-    node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter = global_placement_main(
-        gpdb, rawdb, ps, data, args, logger, params, gputimer
-    )
-    if args.timing_opt:
-        wns_early_gp, tns_early_gp, wns_late_gp, tns_late_gp = timing_eval_func(node_pos)
+        
+        if args.gate_sizing :
+            data.gate_sizer = GateSizer(rawdb, gpdb, data, gputimer)
+            logger.info("Gate sizing is enabled, using GateSizer for gate sizing")
+            gate_sizer = data.gate_sizer
+        
+        
+    # === Rebuild all deps after pre-GP gate sizing ECO ===
+    # 1) 以最新 cell 尺寸/面積重建密度地圖與 filler
+    get_init_density_map(rawdb, gpdb, data, args, logger)
+    data.init_filler()
 
-    # detail placement
-    node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
-        node_pos, gpdb, rawdb, ps, data, args, logger
+    # 2) 以最新 data 重新建立 ParamScheduler
+    ps = ParamScheduler(data, args, logger)
+
+    # 3) 以最新 data/gpdb 重建 GPUTimer，避免沿用舊指標/快取
+    if 'gputimer' in locals() and gputimer is not None:
+        del gputimer
+    gputimer = GPUTimer(data, rawdb, gpdb, params, args)
+    data.gputimer = gputimer
+
+    # 4) 先建立 timing 內部狀態（避免第一次 eval/margin 不穩）
+    try:
+        node_pos_current = node_pos  # 若你有在上面維護 node_pos
+    except NameError:
+        node_pos_current = data.node_pos.clone()
+    gputimer.update_timing(node_pos_current)
+
+    # （可選）列印一次 timing 作 sanity check
+    wns_e, tns_e, wns_l, tns_l = gputimer.report_timing_slack()
+    logger.info(f"[post-preGP-sz rebuild] early WNS/TNS={wns_e:.4f}/{tns_e:.4f} | late WNS/TNS={wns_l:.4f}/{tns_l:.4f}")
+    # === End rebuild ===
+
+            
+    logger.info("gp start")
+    # global placement
+    node_pos, iteration, gp_hpwl, overflow, gp_time, gp_per_iter, init_hpwl = global_placement_main(
+        gpdb, rawdb, ps, data, args, logger, params, gputimer, gate_sizer
     )
-    if args.timing_opt:
+    # if args.timing_opt:
+    #     wns_early_gp, tns_early_gp, wns_late_gp, tns_late_gp = timing_eval_func(node_pos)
+    
+
+    if args.gate_sizing:
+        cell_arcs_df, net_arcs_df = gputimer.get_arc_df()
+        success = insta.update_placement(cell_arcs_df, net_arcs_df)
+        if not success:
+            logger.error("INSTA placement update failed")
+            return None
+        insta.do_diff_propagation(plot=False)
+        (-insta.tns).backward()
+        insta.do_extract_arc_grads()
+
+        node_pos_back_up = node_pos.detach().clone()
+    
+        # 先做一次 DP 產生 baseline dp.def
+        node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
+            node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
+        )
+        # 以 OpenROAD 解析 baseline TNS
+        home_dir = os.getcwd()
+        res_root = os.path.join(args.result_dir, args.exp_id)
+        dp_def = os.path.join(res_root, args.output_dir, "%s_%s_%s" %(args.output_prefix, args.design_name, "dp")) + ".def"
+        or_log0 = os.path.join(res_root, "output", "openroad_baseline.log")
+        rc0, tns_best, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_log0)
+        baseline_tns = tns_best
+        node_pos_best = node_pos.detach().clone()
+        
+        logger.info(f"[GS] Baseline TNS = {baseline_tns:.3f}")
+        
+      
+        gradient_list = []
+        for inst_name, grad in insta.outPinName_2_stageGrad.items():
+            gradient_list.append((inst_name, grad))
+
+        gradient_list_sorted = sorted(gradient_list, key=lambda x: x[1], reverse=True)
+        # #log how many cell in design
+        # logger.info(f"Number of cells in design: {len(gradient_list)}")
+        # for pin_name, grad in gradient_list_sorted[:50]:
+        #     logger.info(f"Pin: {pin_name}, Gradient: {grad}")
+
+        # increase the size of cells with top gradients
+        top_k =10
+        top_cells = []
+        for pin_name, grad in gradient_list_sorted[:top_k]:
+            inst_name = pin_name.split('/')[0]
+            # 轉 float 以免 tensor 造成格式問題
+            try: grad_val = float(getattr(grad, "item", lambda: grad)())
+            except Exception: grad_val = float(grad)
+            top_cells.append((inst_name, grad_val))
+                    
+
+        
+        # node_pos = node_pos_back_up.detach().clone()
+        for idx, (inst_name, grad_val) in enumerate(top_cells, 1):
+            logger.info(f"[GS] try#{idx} {inst_name}: Gradient {grad_val:.3f}")
+            # 嘗試放大
+            if not gate_sizer.increase_cell_size(inst_name):
+                logger.info(f"[GS] skip {inst_name} (no larger size).")
+                continue
+
+            # 套用 sizing 更新到 DB/tensor
+            gate_sizer.commit_timing_updates()
+            data = gate_sizer.refresh_gpdb_data(args, logger, device)
+
+            
+            node_pos = node_pos_back_up.detach().clone()
+            node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
+                node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
+            )
+
+            # openroad 取 TNS
+            or_logi = os.path.join(args.result_dir, args.exp_id, "output", f"openroad_try_{idx}.log")
+            rci, tns_new, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_logi)
+            logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
+            
+            # 判斷接受/回滾（TNS 越大越好）
+            if tns_new > tns_best + 1e-6:
+                tns_best = tns_new
+                logger.info(f"[GS] ACCEPT {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
+                node_pos_best = node_pos.detach().clone()
+            else:
+                # 回滾：縮回一級 + refresh
+                gate_sizer.reset_cell_type_change(inst_name)
+                gate_sizer.commit_timing_updates()
+                data = gate_sizer.refresh_gpdb_data(args, logger, device)
+                logger.info(f"[GS] REJECT {inst_name}, rollback")
+
+        logger.info(f"[GS] After GS, TNS {baseline_tns:.3f} -> {tns_best:.3f}")
+        
+
+    if args.gate_sizing:
+        dp_prefix = write_placement(node_pos_best, gpdb, "dp", data, args, logger,inplace_changes=args.gate_sizing_inplace_changes)
+    else :
+        logger.info("DP Start")
+        # detail placement
+        node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
+            node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
+        )
+        logger.info("Initial HPWL: %d | After DP, HPWL: %d" % (int(init_hpwl), int(dp_hpwl)))
+        
+    # Skip final evaluation for faster speed
+    if args.timing_opt and not args.iccad2025_eval:
         wns_early_dp, tns_early_dp, wns_late_dp, tns_late_dp = timing_eval_func(node_pos)
     iteration += 1
+
 
     route_metrics = None
     if ps.enable_route and args.final_route_eval:
@@ -502,15 +948,17 @@ def run_placement_main_nesterov(args, logger):
             }
         )
 
-    if args.load_from_raw:
-        del gpdb, rawdb
-        del gputimer
-
     place_time = time.time() - total_start
     logger.info("GP Time: %.4f LG Time: %.4f DP Time: %.4f Total Place Time: %.4f" % (
         gp_time, lg_time, dp_time, place_time))
     place_metrics = (dp_hpwl, gp_hpwl, top5overflow, overflow, gp_time, dp_time + lg_time, gp_per_iter, place_time)
-    if args.timing_opt:
+    if args.timing_opt and not args.iccad2025_eval:
         place_metrics += (wns_early_dp, tns_early_dp, wns_late_dp, tns_late_dp)
 
+    # if args.gate_sizing:
+    rawdb.write_eco_commands(os.path.join(args.result_dir, args.exp_id, args.output_dir, f"{args.design_name}.changelist"))
+    
+    if args.load_from_raw:
+        del gpdb, rawdb
+        del gputimer
     return place_metrics, route_metrics

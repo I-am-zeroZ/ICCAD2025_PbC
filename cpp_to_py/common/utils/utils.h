@@ -8,6 +8,7 @@
 #include <climits>
 #include <cstdarg>
 #include <string>
+#include <tuple>
 
 //#define isNaN(x) ((x)!=(x))
 
@@ -92,3 +93,12 @@ inline T rect_overlap_area(T alx, T aly, T ahx, T ahy, T blx, T bly, T bhx, T bh
     }
     return (std::min(ahx,bhx) - std::max(alx,blx)) * (std::min(ahy,bhy) - std::max(aly,bly));
 }
+
+inline std::tuple<std::string, std::string, std::string> get_cell_base_type(const std::string &cell_name) {
+    size_t pos_x = cell_name.find('x');
+    size_t pos_under = cell_name.find('_', pos_x + 1);
+    std::string first_type_name = cell_name.substr(0, pos_x);
+    std::string second_type_name = cell_name.substr(pos_under);
+    std::string size_name = cell_name.substr(pos_x, pos_under - pos_x);
+    return std::make_tuple(first_type_name, second_type_name, size_name);
+};

@@ -405,7 +405,7 @@ string expand_name(const std::string& name) {
     return result;
 }
 
-bool Database::writeComponents(std::ofstream& ofs) {
+bool Database::writeComponents(std::ofstream& ofs, bool inplace_changes) {
     int nCells = cells.size();
     ofs << "COMPONENTS " << nCells << " ;" << std::endl;
     // ofs << "COMPONENTS " << nCells << " ;" << std::endl;
@@ -416,7 +416,16 @@ bool Database::writeComponents(std::ofstream& ofs) {
 #else
         std::ofstream& oss = ofs;
 #endif
-        oss << "   - " << expand_name(cell->name()) << " " << cell->ctype()->name << std::endl;
+        auto cell_name = cell->name();
+        auto it = cell_type_changes.find(cell_name);
+        if (it != cell_type_changes.end() && !inplace_changes) {
+            // auto &[old_cell_type, new_cell_type] = it->second;
+            std::string old_cell_type = std::get<0>(it->second);
+            std::string new_cell_type = std::get<1>(it->second);
+            oss << "   - " << expand_name(cell_name) << " " << old_cell_type << std::endl;
+        } else {
+            oss << "   - " << expand_name(cell_name) << " " << cell->ctype()->name << std::endl;
+        }
         // ofs << "   - " << cell->name() << " " << cell->ctype()->name <<
         // std::endl;
         if (cell->fixed()) {
@@ -451,16 +460,45 @@ bool Database::writeComponents(std::ofstream& ofs) {
 
 bool Database::writeNets(std::ofstream& ofs) {
     int nNets = nets.size();
+    // logger.info("writing %d nets", nNets);
+
     ofs << "NETS " << nNets << " ;" << std::endl;
     for (int i = 0; i < nNets; i++) {
         Net* net = nets[i];
         std::ofstream& oss = ofs;
 
         oss << "   - " << expand_name(net->name) << " \n";
+        string net_name = net->name;
+        // logger.info("writing net %s", net_name.c_str());
+
+        // for (Pin* pin : net->pins) 
+        // {
+        //     if(!pin)
+        //     {
+        //         logger.info("pin is null in net %s", net_name.c_str());
+        //     }
+        //     else
+        //     {
+        //         logger.info("pin %s in net %s", pin->name.c_str(), net_name.c_str());
+        //     }
+        // }
+
         for (Pin* pin : net->pins) {
+            // if(!pin)
+            // {
+            //     logger.info("pin is null in net %s", net_name.c_str());
+            // }
+            // else
+            // {
+            //     string pin_name = pin->name;
+            //     logger.info("writing pin %s", pin_name.c_str());
+            // }
             if (pin->iopin)
+            {
+                // logger.info("writing pin %s", pin_name.c_str());
                 oss << " ( PIN "
                     << " " << pin->type->name() << " )";
+            }
             else
                 oss << " ( " << expand_name(pin->cell->name()) << " " << pin->type->name() << " )";
         }
@@ -480,10 +518,11 @@ bool Database::writeNets(std::ofstream& ofs) {
     }
 
     ofs << "END NETS\n\n";
+    // logger.info("finished writing nets");
     return true;
 }
 
-bool Database::writeICCAD2017(const string& inputDef, const string& outputDef) {
+bool Database::writeICCAD2017(const string& inputDef, const string& outputDef, bool inplace_changes) {
     std::ifstream ifs(inputDef.c_str());
     if (!ifs.good()) {
         logger.error("Unable to create/open DEF: %s", inputDef.c_str());
@@ -508,11 +547,15 @@ bool Database::writeICCAD2017(const string& inputDef, const string& outputDef) {
         if (!(iss >> s)) {
             ofs << line << std::endl;
             continue;
-        } else if (s != "COMPONENTS") {
+        } else if (s != "COMPONENTS" && s != "NETS") {
             ofs << line << std::endl;
             continue;
         }
-        writeComponents(ofs);
+
+        if (s == "COMPONENTS")
+            writeComponents(ofs, inplace_changes);
+        else if(s == "NETS")
+            writeNets(ofs);
         while (getline(ifs, line)) {
             std::istringstream iss(line);
             if (iss >> s && s == "END") {
@@ -524,7 +567,7 @@ bool Database::writeICCAD2017(const string& inputDef, const string& outputDef) {
     return true;
 }
 
-bool Database::writeICCAD2017(const string& outputDef) {
+bool Database::writeICCAD2017(const string& outputDef, bool inplace_changes) {
     std::ofstream ofs(outputDef.c_str(), std::ios::app);
     if (!ofs.good()) {
         logger.error("Unable to create/open DEF: %s", outputDef.c_str());
@@ -532,7 +575,7 @@ bool Database::writeICCAD2017(const string& outputDef) {
     }
     logger.info("writing %s", outputDef.c_str());
 
-    writeComponents(ofs);  // just replace the information of components, while
+    writeComponents(ofs, inplace_changes);  // just replace the information of components, while
                            // others keep remain.
 
     ofs << "END DESIGN\n\n" << std::endl;
@@ -541,7 +584,7 @@ bool Database::writeICCAD2017(const string& outputDef) {
     return true;
 }
 
-bool Database::writeDEF(const string& file) {
+bool Database::writeDEF(const string& file, bool inplace_changes) {
     std::ofstream ofs(file.c_str());
     if (!ofs.good()) {
         logger.error("Unable to create/open DEF: %s", file.c_str());
@@ -640,7 +683,7 @@ bool Database::writeDEF(const string& file) {
     ofs << ossr.str();
     ofs << "END REGIONS\n\n";
 
-    writeComponents(ofs);
+    writeComponents(ofs, inplace_changes);
 
     ofs << "PINS " << iopins.size() << " ;\n";
     for (IOPin* iopin : iopins) {

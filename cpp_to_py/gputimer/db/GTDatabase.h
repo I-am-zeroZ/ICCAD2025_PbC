@@ -8,6 +8,7 @@
 #include "common/common.h"
 #include "common/lib/sdc/sdc.h"
 #include "gputimer/base.h"
+#include "../../common/lib/Timing.h"
 
 using std::set;
 using std::shared_ptr;
@@ -86,6 +87,17 @@ public:
     void _read_sdc(sdc::CreateClock&);
     void _read_sdc(sdc::SetUnits&);
     bool is_redundant_timing(const TimingArc* timing_arc, Split el);
+    
+    // Gate sizing support
+    void updateCellTimingData(const std::string& cellName, const std::string& oldCellType, const std::string& newCellType);
+    void updateLUTData();
+    
+    // Structure to store timing arc updates for LUT data modification
+    struct TimingArcUpdate {
+        int old_timing_arc_idx;
+        TimingArc* new_timing_arc;
+    };
+    std::vector<TimingArcUpdate> lut_updates_pending;
 
     // Units
     float res_unit;
@@ -99,6 +111,9 @@ public:
     std::optional<float> spef_res_unit;
     std::optional<float> spef_cap_unit;
     std::optional<float> spef_time_unit;
+    
+private:
+    std::vector<TimingArcUpdate> updated_timing_arcs;
 
 public:
     vector<string> pin_names;
@@ -133,6 +148,8 @@ public:
     vector<int> arc_types, arc_id2test_id;
     vector<int> test_id2_arc_id;
     vector<int> net_is_clock;
+    vector<string> timing_senses;
+    vector<string> timing_types;
 
     // Timing Graph
     /// @param primary_inputs                 primary input pins

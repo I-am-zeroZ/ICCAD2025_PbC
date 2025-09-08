@@ -39,6 +39,12 @@ public:
     void update_timing(bool grad);
     void update_endpoints();
     
+    // Gate sizing support
+    void updateTimingLUTsForCellChange(const std::string& cellName, const std::string& oldCellType, const std::string& newCellType);
+    void commitUpdateCellTimingData();
+    py::tuple get_arc_delay_with_metadata();
+    py::list get_all_propagation_pin_names();
+
     float report_wns(int el);
     float report_tns_elw(int el);
     tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor> report_wns_and_tns();
@@ -60,6 +66,7 @@ public:
 
 public:
     float time_unit() const;
+    std::string get_pin_name(int pin_id);
 
 public:
     int num_pins, num_arcs, num_timings, num_tests, num_POs, total_num_fanouts;

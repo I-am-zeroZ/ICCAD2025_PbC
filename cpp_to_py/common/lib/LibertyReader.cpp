@@ -6,6 +6,7 @@
 #include "common/db/Cell.h"
 #include "common/db/Database.h"
 #include "Lut.h"
+#include <fstream>
 
 #include <omp.h>
 
@@ -647,7 +648,12 @@ void CellLib::read(const std::string& file) {
             #ifndef USE_TBB
             #pragma omp critical
             #endif
-            lib_cells_[libterty_cell->name] = libterty_cell;
+            {
+                lib_cells_[libterty_cell->name] = libterty_cell;
+
+                auto cell_base_type = get_cell_base_type(libterty_cell->name);
+                lib_cells_base_type2sizes_[std::get<0>(cell_base_type) + std::get<1>(cell_base_type)].push_back(libterty_cell->name);
+            }
         } else if (*itr == "type") {
             #ifndef USE_TBB
             #pragma omp critical
@@ -686,6 +692,7 @@ void CellLib::finish_port_read(LibertyPort* liberty_port) {
 
     for (TimingArc* timing_arc : liberty_port->timing_arcs_) {
         timing_arc->encode_str_ = timing_arc->encode_arc();
+        // std::cout << "encode_str: " << timing_arc->encode_str_ << std::endl;
         if (liberty_port->timing_arcs_map_.find(timing_arc->encode_str_) != liberty_port->timing_arcs_map_.end()) {
             TimingArc* old_timing_arc = liberty_port->timing_arcs_map_[timing_arc->encode_str_];
             if (!timing_arc->is_cond_) {
@@ -739,6 +746,63 @@ void CellLib::finish_read() {
             }
         }
     }
+
+    // profile ASAP7 to see if timing senses are consistent across all cells with the same functionality
+    // std::cout << "Checking timing consistency across cells..." << std::endl;
+    logger.info("Checking timing consistency across cells...");
+    for (auto& [base_type_size, cell_names] : lib_cells_base_type2sizes_) {
+        if (cell_names.size() < 2) continue;
+        std::map<std::string, std::pair<TimingSense, TimingType>> port_timing_map;
+        for (const auto& cell_name : cell_names) {
+            LibertyCell* liberty_cell = lib_cells_[cell_name];
+            for (const auto& port : liberty_cell->ports_) {
+                if (port->is_bundle_) continue;  // skip bundle ports
+                for (const auto& timing_arc : port->timing_arcs_non_cond_non_bundle_) {
+                    std::string key = port->name + "_" + timing_arc->encode_str_;
+                    if (port_timing_map.find(key) == port_timing_map.end()) {
+                        port_timing_map[key] = {timing_arc->timing_sense_, timing_arc->timing_type_};
+                    } else {
+                        if (port_timing_map[key].first != timing_arc->timing_sense_ ||
+                            port_timing_map[key].second != timing_arc->timing_type_) {
+                            
+                            // std::cout << "Inconsistent timing for port " << key << " in cell " << cell_name << std::endl;
+                            // std::cout << "  Existing: " << getTimingSenseName(port_timing_map[key].first) << ", "
+                            //           << getTimingTypeName(port_timing_map[key].second) << std::endl;
+                            // std::cout << "  New: " << getTimingSenseName(timing_arc->timing_sense_) << ", "
+                            //           << getTimingTypeName(timing_arc->timing_type_) << std::endl;
+
+                            logger.warning("Inconsistent timing for port %s in cell %s",
+                                key.c_str(),
+                                cell_name.c_str());
+
+                            logger.warning("  Existing: %s, %s",
+                                           getTimingSenseName(port_timing_map[key].first).c_str(),
+                                           getTimingTypeName(port_timing_map[key].second).c_str());
+                            logger.warning("  New: %s, %s",
+                                           getTimingSenseName(timing_arc->timing_sense_).c_str(),
+                                           getTimingTypeName(timing_arc->timing_type_).c_str());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // std::cout << "Timing consistency check completed." << std::endl;
+    logger.info("Timing consistency check completed.");
+
+}
+
+void CellLib::write_cell_types_csv(const std::string& file) const {
+    std::ofstream ofs(file);
+    if (!ofs.is_open()) {
+        logger.error("cannot open output file: %s", file.c_str());
+        return;
+    }
+    ofs << "cell_type\n";
+    for (const auto& kv : lib_cells_) {
+        ofs << kv.first << '\n';
+    }    
+
 }
 
 };  // namespace gt

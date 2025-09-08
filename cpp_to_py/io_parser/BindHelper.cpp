@@ -46,6 +46,7 @@ void bindGPDatabase(pybind11::module& m) {
     pybind11::class_<gp::GPDatabase, std::shared_ptr<gp::GPDatabase>>(m, "GPDatabase")
         .def(pybind11::init<std::shared_ptr<db::Database>>())
         .def("setup", &gp::GPDatabase::setup)
+        .def("update", &gp::GPDatabase::update)
         .def("reset", &gp::GPDatabase::reset)
         .def("nodes", &gp::GPDatabase::getNodes)  // NOTE: using py::return_value_policy::reference is dangerous
         .def("pins", &gp::GPDatabase::getPins)

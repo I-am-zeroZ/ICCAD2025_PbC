@@ -1,6 +1,8 @@
 import PyInstaller.__main__
 import shutil
 import os
+import os.path as osp
+import sys
 # pyinstaller  --add-binary cpp_to_py/cpybin/libflute.so:. --add-binary cpp_to_py/cpybin/libxplace_common.so:. --add-binary /usr/lib/x86_64-linux-gnu/libxcb.so.1:. main.py
 
 def find_lib_files(path):
@@ -51,6 +53,8 @@ pyinstaller_args = [
     'thirdparty/flute_mp/lut.ICCAD2015/POST9.dat:thirdparty/flute_mp/lut.ICCAD2015',
     '--add-data',
     'thirdparty/flute_mp/lut.ICCAD2015/POWV9.dat:thirdparty/flute_mp/lut.ICCAD2015',
+    '--add-data',
+    'src/core/iccad2025_eval_timing.tcl:src/core/',
     '--noconfirm'
 ]
 tcls = find_tcl_files('cpp_to_py/common/lib/sdc')
@@ -70,3 +74,26 @@ print("pulp_path:")
 print(pulp_path)
 
 shutil.copytree(pulp_path, 'dist/main/_internal/pulp')
+
+import graph_tool
+graph_tool_path = graph_tool.__path__[0]
+print("graph_tool_path:")
+print(graph_tool_path)
+
+# replace libstdc++.so.X with sys.executable
+conda_path = sys.executable
+conda_path = osp.dirname(osp.dirname(conda_path))
+conda_libcpp = osp.join(conda_path, 'lib/libstdc++.so')
+for file in os.listdir("dist/main/_internal/"):
+    if file.startswith('libstdc++.so'):
+        shutil.copy(conda_libcpp, osp.join("dist/main/_internal/", file))
+
+shutil.copytree(graph_tool_path, 'dist/main/_internal/graph_tool', dirs_exist_ok=True)
+
+from thirdparty import INSTA
+INSTA_path = INSTA.__path__[0]
+print("INSTA_path:")
+print(INSTA_path)
+
+shutil.copytree(INSTA_path, 'dist/main/_internal/thirdparty/INSTA', dirs_exist_ok=True)
+

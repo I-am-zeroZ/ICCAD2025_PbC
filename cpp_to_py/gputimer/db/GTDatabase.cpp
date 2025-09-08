@@ -142,6 +142,8 @@ void GTDatabase::ExtractTimingGraph() {
             timing_arc_id_map.push_back(-1);
             arc_types.push_back(0);
             arc_id2test_id.push_back(-1);
+            timing_senses.push_back("net arcs");
+            timing_types.push_back("net arcs");
             num_arcs++;
         }
     }
@@ -172,6 +174,8 @@ void GTDatabase::ExtractTimingGraph() {
                     timing_arc_id_map.push_back(timing_view[MIN]);
                     timing_arc_id_map.push_back(timing_view[MAX]);
                     arc_types.push_back(1);
+                    timing_senses.push_back(getTimingSenseName(timing_arc->timing_sense_));
+                    timing_types.push_back(getTimingTypeName(timing_arc->timing_type_));
                     num_arcs++;
 
                     if (timing_arc->is_constraint()) {
@@ -623,5 +627,209 @@ torch::Tensor TimingTorchRawDB::get_curr_cposx() { return x + node_size_x / 2; }
 torch::Tensor TimingTorchRawDB::get_curr_cposy() { return y + node_size_y / 2; }
 torch::Tensor TimingTorchRawDB::get_curr_lposx() { return x; }
 torch::Tensor TimingTorchRawDB::get_curr_lposy() { return y; }
+
+void GTDatabase::updateCellTimingData(const std::string& cellName, 
+                                     const std::string& oldCellType, 
+                                     const std::string& newCellType) {
+    // Find the cell in rawdb
+    db::Cell* cell = rawdb.getCell(cellName);
+    if (!cell) {
+        logger.error("Cell not found: %s", cellName.c_str());
+        return;
+    }
+    
+    // Get the gpdb node corresponding to this cell
+    int gpdb_id = cell->gpdb_id;
+    if (gpdb_id < 0 || gpdb_id >= cell_node_type_map.size()) {
+        logger.error("Invalid gpdb_id for cell: %s", cellName.c_str());
+        return;
+    }
+    
+    // Get old and new libcell IDs
+    int old_libcell_id = cell_node_type_map[gpdb_id];
+    int new_libcell_id = cell->ctype()->libcell();
+    
+    if (old_libcell_id == new_libcell_id) {
+        // No change needed
+        return;
+    }
+    
+    // Update the cell node type mapping
+    cell_node_type_map[gpdb_id] = new_libcell_id;
+    
+    // Update timing_arc_id_map for this cell's pins
+    auto& node = gpdb.getNodes()[gpdb_id];
+    
+    for_each_el(el) {
+        for (int pin_id : node.pins()) {
+            // Update LUT data for arcs involving this pin
+            // Instead of changing timing_arc_id_map, we update the actual LUT data
+            for (int arc_idx = 0; arc_idx < num_arcs; arc_idx++) {
+                // Check if this arc belongs to the current cell
+                bool arc_belongs_to_cell = false;
+                int from_pin = timing_arc_from_pin_id[arc_idx];
+                int to_pin = timing_arc_to_pin_id[arc_idx];
+                
+                // Check if either from_pin or to_pin belongs to this cell
+                for (int cell_pin_id : node.pins()) {
+                    if (from_pin == cell_pin_id || to_pin == cell_pin_id) {
+                        arc_belongs_to_cell = true;
+                        break;
+                    }
+                }
+                
+                if (!arc_belongs_to_cell) {
+                    continue;
+                }
+                
+                // This arc belongs to the changed cell, update its LUT data
+                int timing_arc_map_idx = arc_idx * 2 + el; // Each arc has 2 entries (MIN, MAX)
+                
+                if (timing_arc_map_idx >= timing_arc_id_map.size()) {
+                    continue;
+                }
+                
+                // Get the old timing arc index (this stays the same)
+                int old_timing_arc_idx = timing_arc_id_map[timing_arc_map_idx];
+                if (old_timing_arc_idx == -1) {
+                    continue; // No timing arc was assigned
+                }
+                
+                // Get the old timing arc to understand what we're looking for
+                TimingArc* old_timing_arc = liberty_timing_arcs[old_timing_arc_idx];
+                string from_port_name = old_timing_arc->from_port_->name;
+                string to_port_name = old_timing_arc->to_port_->name;
+                
+                // Find the corresponding timing arc in the new cell type
+                TimingArc* new_timing_arc = nullptr;
+                
+                // Get the range of ports for the new cell type
+                int new_cell_port_start = liberty_cell_type2port_list_end[new_libcell_id];
+                int new_cell_port_end = liberty_cell_type2port_list_end[new_libcell_id + 1];
+                
+                // Search through all ports in the new cell type
+                for (int port_idx = new_cell_port_start; port_idx < new_cell_port_end; port_idx++) {
+                    // Get timing arcs for this port in the current split (el)
+                    int timing_start = liberty_port2timing_list_end[2 * port_idx + el];
+                    int timing_end = liberty_port2timing_list_end[2 * port_idx + el + 1];
+                    
+                    // Search through timing arcs for this port
+                    for (int timing_idx = timing_start; timing_idx < timing_end; timing_idx++) {
+                        TimingArc* candidate_arc = liberty_timing_arcs[timing_idx];
+                        
+                        // Check if this timing arc matches the old one by port names and timing sense
+                        if (candidate_arc->from_port_->name == from_port_name &&
+                            candidate_arc->to_port_->name == to_port_name &&
+                            candidate_arc->timing_sense_ == old_timing_arc->timing_sense_ &&
+                            !is_redundant_timing(candidate_arc, el)) {
+                            new_timing_arc = candidate_arc;
+                            break;
+                        }
+                    }
+                    
+                    if (new_timing_arc != nullptr) break;
+                }
+                
+                // If exact match not found, try relaxed matching (same ports, any timing sense)
+                if (new_timing_arc == nullptr) {
+                    for (int port_idx = new_cell_port_start; port_idx < new_cell_port_end; port_idx++) {
+                        int timing_start = liberty_port2timing_list_end[2 * port_idx + el];
+                        int timing_end = liberty_port2timing_list_end[2 * port_idx + el + 1];
+                        
+                        for (int timing_idx = timing_start; timing_idx < timing_end; timing_idx++) {
+                            TimingArc* candidate_arc = liberty_timing_arcs[timing_idx];
+                            
+                            if (candidate_arc->from_port_->name == from_port_name &&
+                                candidate_arc->to_port_->name == to_port_name &&
+                                !is_redundant_timing(candidate_arc, el)) {
+                                new_timing_arc = candidate_arc;
+                                logger.warning("Relaxed timing arc match for cell %s: %s->%s (timing sense mismatch)", 
+                                           cellName.c_str(), from_port_name.c_str(), to_port_name.c_str());
+                                break;
+                            }
+                        }
+                        
+                        if (new_timing_arc != nullptr) break;
+                    }
+                }
+                
+                // Store the timing arc for LUT update
+                if (new_timing_arc != nullptr) {
+                    // Store the mapping for later LUT data update
+                    updated_timing_arcs.push_back({old_timing_arc_idx, new_timing_arc});
+                    logger.debug("Will update LUT data for cell %s arc %d: %s->%s", 
+                                cellName.c_str(), old_timing_arc_idx,
+                                from_port_name.c_str(), to_port_name.c_str());
+                } else {
+                    logger.error("No matching timing arc found for cell %s: %s->%s", 
+                                cellName.c_str(), from_port_name.c_str(), to_port_name.c_str());
+                }
+            }
+            
+            // Update pin capacitance for this pin
+            int pin_id2port_start = liberty_cell_type2port_list_end[new_libcell_id];
+            int pin_id2port_offset = pin_id2port_offset_id[pin_id];
+            int port_id = pin_id2port_start + pin_id2port_offset;
+            
+            // Get new liberty cell data
+            auto new_liberty_cell = cell_libs_[el]->get_cell(newCellType);
+            if (new_liberty_cell && pin_id2port_offset < new_liberty_cell->ports_.size()) {
+                LibertyPort* liberty_port = new_liberty_cell->ports_[pin_id2port_offset];
+                logger.debug("Updated pin capacitance for pin %d in cell %s from [%f, %f, %f] to [%f, %f, %f]", 
+                    pin_id, cellName.c_str(), 
+                    pin_capacitance[pin_id * (NUM_ATTR + 2) + el * 3 + 0],
+                    pin_capacitance[pin_id * (NUM_ATTR + 2) + el * 3 + 1],
+                    pin_capacitance[pin_id * (NUM_ATTR + 2) + el * 3 + 2],
+                    liberty_port->port_capacitance_[0].value_or(nanf("")),
+                    liberty_port->port_capacitance_[1].value_or(nanf("")),
+                    liberty_port->port_capacitance_[2].value_or(0.0f));
+                pin_capacitance[pin_id * (NUM_ATTR + 2) + el * 3 + 0] = liberty_port->port_capacitance_[0].value_or(nanf(""));
+                pin_capacitance[pin_id * (NUM_ATTR + 2) + el * 3 + 1] = liberty_port->port_capacitance_[1].value_or(nanf(""));
+                pin_capacitance[pin_id * (NUM_ATTR + 2) + el * 3 + 2] = liberty_port->port_capacitance_[2].value_or(0.0f);
+                
+            }
+        }
+    }
+    
+    logger.debug("Updated timing data for cell %s changed from %s to %s", 
+                cellName.c_str(), oldCellType.c_str(), newCellType.c_str());
+}
+
+void GTDatabase::updateLUTData() {
+    if (updated_timing_arcs.empty()) {
+        logger.info("No timing arc updates to apply to LUT data");
+        return;
+    }
+    
+    logger.info("Updating LUT data for %zu timing arcs", updated_timing_arcs.size());
+    
+    // Store the updates for later GPU allocator update
+    lut_updates_pending = updated_timing_arcs;
+    
+    for (const auto& update : updated_timing_arcs) {
+        int arc_idx = update.old_timing_arc_idx;
+        TimingArc* new_timing_arc = update.new_timing_arc;
+        
+        // Replace the timing arc pointer in the liberty_timing_arcs array
+        if (arc_idx >= 0 && arc_idx < liberty_timing_arcs.size()) {
+            TimingArc* old_timing_arc = liberty_timing_arcs[arc_idx];
+            liberty_timing_arcs[arc_idx] = new_timing_arc;
+            
+            logger.debug("Queued LUT update for timing arc %d: %s->%s with new cell type data", 
+                       arc_idx, 
+                       old_timing_arc->from_port_->name.c_str(),
+                       old_timing_arc->to_port_->name.c_str());
+        } else {
+            logger.error("Invalid timing arc index %d for LUT update", arc_idx);
+        }
+    }
+    
+    // Clear the updates after storing them
+    updated_timing_arcs.clear();
+    
+    logger.info("LUT data updates queued - will be applied to GPU allocator");
+}
+
+
 
 }  // namespace gt
