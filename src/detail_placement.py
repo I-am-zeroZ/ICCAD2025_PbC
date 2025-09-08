@@ -796,7 +796,7 @@ def default_detail_placement(node_pos, gpdb, rawdb, ps, data: PlaceData, args, l
     return node_pos, dp_hpwl, lg_time, dp_time
 
 
-def detail_placement_main(node_pos, gpdb, rawdb, ps, data: PlaceData, args, logger, gate_sizer=None):
+def detail_placement_main(node_pos, gpdb, rawdb, ps, data: PlaceData, args, logger, gate_sizer=None, suffix=""):
     dp_hpwl, top5overflow, lg_time, dp_time = -1, -1, -1, -1
     gp_out_file, dp_out_file = None, None
     preprocess_db_cache.reset()
@@ -831,7 +831,7 @@ def detail_placement_main(node_pos, gpdb, rawdb, ps, data: PlaceData, args, logg
             )
             # write solution and evaluate solution by external engine
             if args.write_placement and args.load_from_raw:
-                dp_prefix = write_placement(node_pos, gpdb, "dp", data, args, logger, inplace_changes=args.gate_sizing_inplace_changes)
+                dp_prefix = write_placement(node_pos, gpdb, f"dp{suffix}", data, args, logger, inplace_changes=args.gate_sizing_inplace_changes)
                 dp_out_file = dp_prefix + post_fix
                 if args.eval_by_external:
                     logger.info("Eval solution by external DetailedPlacer.")

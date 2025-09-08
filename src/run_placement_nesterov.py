@@ -198,21 +198,29 @@ def log_inst_fanout_and_grad(data, insta, logger, csv_path="fanout_grad.csv", ga
     #     for inst_name, cell_type, fanout, grad_val in records:
     #         writer.writerow([inst_name, cell_type, fanout, grad_val])
 
-def _openroad_eval_tns(design_name: str, def_file: str, home_dir: str, log_path: str):
+def _openroad_eval_tns(node_pos_list, design_name: str, def_file: str, home_dir: str, log_prefix: str):
     """Run OpenROAD eval_def.tcl and parse 'tns <value>'."""
     eval_script = get_pyinstall_path("src/core/iccad2025_eval_timing.tcl")
-    cmd = ["bash", "-lc", f"DESIGN_NAME={design_name} DEF={def_file} HWA={home_dir} openroad {eval_script} -exit"]
-    proc = subprocess.Popen(cmd, cwd=home_dir, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True, bufsize=1)
-    lines = []
-    with open(log_path, "w", encoding="utf-8") as lf:
-        for ln in proc.stdout:
-            lines.append(ln); lf.write(ln)
-    rc = proc.wait()
-    out = "".join(lines)
-    m = re.search(r'(?im)^\s*tns\s+(-?[0-9.]+)', out)
-    tns = float(m.group(1)) if m else float("inf")  # 若沒找到，回傳 +inf 代表劣
-    return rc, tns, out
+    procs = []
+    for node_pos, dir_name in node_pos_list:
+        def_file_local = f"{def_file}{dir_name}.def"
+        cmd = ["bash", "-lc", f"DESIGN_NAME={design_name} DEF={def_file_local} HWA={home_dir} openroad {eval_script} -exit"]
+        proc = subprocess.Popen(cmd, cwd=home_dir, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, bufsize=1)
+        procs.append([proc, dir_name])
+    re_list = []
+    for proc, dir_name in procs:
+        proc.wait()
+        lines = []
+        with open(log_prefix+dir_name+".log", "w", encoding="utf-8") as lf:
+            for ln in proc.stdout:
+                lines.append(ln); lf.write(ln)
+        rc = proc.wait()
+        out = "".join(lines)
+        m = re.search(r'(?im)^\s*tns\s+(-?[0-9.]+)', out)
+        tns = float(m.group(1)) if m else float("inf")  # 若沒找到，回傳 +inf 代表劣
+        re_list.append([rc, tns, out])
+    return re_list
 
 
             
@@ -848,9 +856,10 @@ def run_placement_main_nesterov(args, logger):
         if len(hardcoded_cells) == 0:
             home_dir = os.getcwd()
             res_root = os.path.join(args.result_dir, args.exp_id)
-            dp_def = os.path.join(res_root, args.output_dir, "%s_%s_%s" %(args.output_prefix, args.design_name, "dp")) + ".def"
-            or_log0 = os.path.join(res_root, "log", "openroad_baseline.log")
-            rc0, tns_best, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_log0)
+            dp_def = os.path.join(res_root, args.output_dir, "%s_%s_%s" %(args.output_prefix, args.design_name, "dp"))
+            or_log0 = os.path.join(res_root, "log", "openroad_baseline")
+            ret_list = _openroad_eval_tns([(node_pos, "")], args.design_name, dp_def, home_dir, or_log0)
+            rc0, tns_best, _ = ret_list[0]
             baseline_tns = tns_best
         node_pos_best = node_pos.detach().clone()
         
@@ -900,61 +909,76 @@ def run_placement_main_nesterov(args, logger):
                 break
             logger.info(f"[GS] try#{idx} {inst_name}: Gradient {grad_val:.3f}")
             # 嘗試放大
+            node_pos_list = []
+
+            found = False
+            for hc_inst, direction_ in hardcoded_cells:
+                if hc_inst == inst_name:
+                    found = True
+                    break
+
             for direction in [1, -1]: # 1: upsize, -1: downsize
                 if direction == 1:
                     if not gate_sizer.increase_cell_size(inst_name):
                         logger.info(f"[GS] skip {inst_name} (no larger size).")
                         continue
                     logger.info(f"[GS] Try upsize {inst_name}")
+                    dir_name = "_up"
                 else:
                     if not gate_sizer.decrease_cell_size(inst_name):
                         logger.info(f"[GS] skip {inst_name} (no smaller size).")
                         continue
                     logger.info(f"[GS] Try downsize {inst_name}")
+                    dir_name = "_down"
                 # 套用 sizing 更新到 DB/tensor
                 # gate_sizer.commit_timing_updates() # skip commit since we are not using gputimer
                 data = gate_sizer.refresh_gpdb_data(args, logger, device)
-
                 
                 node_pos = node_pos_backup.detach().clone()
                 node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
-                    node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
+                    node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer, dir_name
                 )
+                node_pos_list.append([node_pos, dir_name])
+                gate_sizer.reset_cell_type_change(inst_name)
+                if found and direction == direction_:
+                    break
 
-                # openroad 取 TNS
-                if len(hardcoded_cells) == 0:
-                    or_logi = os.path.join(args.result_dir, args.exp_id, "log", f"openroad_try_{idx}.log")
-                    rci, tns_new, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_logi)
-                    logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
-                    
-                    # 判斷接受/回滾（TNS 越大越好）
+            # openroad 取 TNS
+            if len(hardcoded_cells) == 0:
+                or_logi = os.path.join(args.result_dir, args.exp_id, "log", f"openroad_try_{idx}")
+                re_list = _openroad_eval_tns(node_pos_list, args.design_name, dp_def, home_dir, or_logi)
+                if len(re_list) == 2:
+                    tns_0 = re_list[0][1]
+                    tns_1 = re_list[1][1]
+                    if tns_1 > tns_0:
+                        re_list = [re_list[1], re_list[0]]
+                        node_pos_list = [node_pos_list[1], node_pos_list[0]]
+                for i, (rci, tns_new, _) in enumerate(re_list):
                     if tns_new > tns_best + 1e-6:
-                        logger.info(f"[GS] ACCEPT {'upsized' if direction == 1 else 'downsized'} {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
-                        tns_best = tns_new
                         node_pos_best = node_pos.detach().clone()
-                        sized_cells += 1
-                        break
+                        if node_pos_list[i][1] == "_up":
+                            direction = 1
+                            gate_sizer.increase_cell_size(inst_name)
+                            logger.info(f"[GS] try#{idx} ACCEPT 'upsized' {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
+                        else:
+                            direction = -1
+                            gate_sizer.decrease_cell_size(inst_name)
+                            logger.info(f"[GS] try#{idx} ACCEPT 'downsized' {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
+                        tns_best = tns_new
+                        # os.rename(dp_def+node_pos_list[i][1]+".def", dp_def+".def")
                     else:
-                        # 回滾：縮回一級 + refresh
-                        gate_sizer.reset_cell_type_change(inst_name)
-                        # gate_sizer.commit_timing_updates() # skip commit since we are not using gputimer
-                        data = gate_sizer.refresh_gpdb_data(args, logger, device)
-                        logger.info(f"[GS] REJECT {inst_name}, rollback")
-                else:
-                    # use hardcoded list for sizing direction and decision
-                    found = False
-                    for hc_inst, direction_ in hardcoded_cells:
-                        if hc_inst == inst_name:
-                            found = True
-                            break
-                    if not found or direction_ != direction:
-                        # 回滾：縮回一級 + refresh
-                        gate_sizer.reset_cell_type_change(inst_name)
-                        # gate_sizer.commit_timing_updates() # skip commit since we are not using gputimer
-                        data = gate_sizer.refresh_gpdb_data(args, logger, device)
-                        logger.info(f"[GS] REJECT {inst_name} (not in hardcoded list), rollback")
+                        # remove the dp_def
+                        # os.remove(dp_def+node_pos_list[i][1]+".def")
+                        logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
+                    data = gate_sizer.refresh_gpdb_data(args, logger, device)
+            else:
+                for i, (node_pos, dir_name) in enumerate(node_pos_list):
+                    if dir_name == "_up":
+                        direction = 1
                     else:
-                        logger.info(f"[GS] ACCEPT {'upsized' if direction == 1 else 'downsized'} {inst_name} (in hardcoded list)")
+                        direction = -1
+                    if found and direction == direction_:
+                        logger.info(f"[GS] try#{idx} ACCEPT {'upsized' if direction == 1 else 'downsized'} {inst_name} (in hardcoded list)")
                         # accept the sizing without TNS check
                         tns_best = tns_best
                         node_pos_best = node_pos.detach().clone()
