@@ -901,7 +901,7 @@ def run_placement_main_nesterov(args, logger):
             )
 
             # openroad 取 TNS
-            or_logi = os.path.join(args.result_dir, args.exp_id, "output", f"openroad_try_{idx}.log")
+            or_logi = os.path.join(args.result_dir, args.exp_id, "log", f"openroad_try_{idx}.log")
             rci, tns_new, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_logi)
             logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
             
