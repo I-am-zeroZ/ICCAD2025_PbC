@@ -827,7 +827,7 @@ def run_placement_main_nesterov(args, logger):
 
     if args.gate_sizing:
         if args.iccad2025_eval_tns is not None:
-            new_gate_sizing_timeout = args.gate_sizing_timeout * (args.iccad2025_eval_tns - 1) / 1.2 + 1
+            new_gate_sizing_timeout = args.gate_sizing_timeout * ((args.iccad2025_eval_tns - 1) / 1.2 + 1)
             args.gate_sizing_timeout = min(int(new_gate_sizing_timeout), args.gate_sizing_timeout * 2)
             logger.info(f"[GS] Update gate sizing timeout to {args.gate_sizing_timeout:.0f} seconds")
             
