@@ -259,7 +259,7 @@ def setup_detailed_rawdb(
 
     num_sites_x = round((xh - xl) / site_width)
     num_sites_y = round((yh - yl) / row_height)
-    logger.info("Finish setup database. #siteX: %d #siteY: %d" % (num_sites_x, num_sites_y))
+    #logger.info("Finish setup database. #siteX: %d #siteY: %d" % (num_sites_x, num_sites_y))
 
     return dp_rawdb
 
@@ -352,9 +352,9 @@ def run_macro_legalization_LP(node_pos, data: PlaceData, lg_rawdb, args, logger)
 def macro_legalization_main(node_pos: torch.Tensor, data: PlaceData, args, logger, lg_rawdb=None):
     if lg_rawdb is None:
         lg_rawdb = setup_detailed_rawdb(node_pos, True, data, args, logger, after_lg=False)
-    logger.info("Start running Macro Legalization... #Macros: %d, #MovMacros: %d." % (
-        data.num_macros, data.num_movable_macros
-    ))
+    #logger.info("Start running Macro Legalization... #Macros: %d, #MovMacros: %d." % (
+    #     data.num_macros, data.num_movable_macros
+    # ))
     ml_time = time.time()
     if args.legalization_lp:
         run_macro_legalization_LP(node_pos, data, lg_rawdb, args, logger)
@@ -363,15 +363,15 @@ def macro_legalization_main(node_pos: torch.Tensor, data: PlaceData, args, logge
     # align to site/row and check
     if gpudp.macroLegalization(lg_rawdb, data.num_bin_x, data.num_bin_y):
         lg_rawdb.commit()
-        logger.info("Check Pass in Macro Legalization")
+        #logger.info("Check Pass in Macro Legalization")
     else:
         logger.error("Check failed in Macro Legalization.")
     # Commit result
     commit_to_node_pos(node_pos, data, lg_rawdb)
     torch.cuda.synchronize(node_pos.device)
-    logger.info("***** Finish Macro Legalization, HPWL: %.6E Time: %.4f *****" % (
-        get_obj_hpwl(node_pos, data, args).item(), time.time() - ml_time
-    ))
+    #logger.info("***** Finish Macro Legalization, HPWL: %.6E Time: %.4f *****" % (
+    #     get_obj_hpwl(node_pos, data, args).item(), time.time() - ml_time
+    # ))
 
 def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     # CPU legalization
@@ -383,29 +383,29 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     total_cell_area = torch.sum(torch.prod(data.node_size, 1)).item()
     die_area = torch.prod(data.die_ur - data.die_ll).item()
     is_high_util = (total_cell_area / die_area) > 0.999
-    logger.info("Utilization: %.2f" % (total_cell_area / die_area))
+    #logger.info("Utilization: %.2f" % (total_cell_area / die_area))
 
-    logger.info("Start running Greedy Legalization...")
+    #logger.info("Start running Greedy Legalization...")
     gl_time = time.time()
     num_bins_x, num_bins_y = 1, 64
     if not is_high_util:
         gpudp.greedyLegalization(lg_rawdb, num_bins_x, num_bins_y, True)
-    logger.info("Start checking...")
+    #logger.info("Start checking...")
     if is_high_util or not lg_rawdb.check(get_ori_scale_factor(data)):
         logger.warning("Check failed in Greedy Legalization. Re-try by Greedy + Filler Legalization.")
 
         # NOTE: this greedy legalization only legalizes movable connected cells
-        logger.info("Start running Greedy Legalization...")
+        #logger.info("Start running Greedy Legalization...")
         gpudp.greedyLegalization(lg_rawdb, num_bins_x, num_bins_y, False)
         # NOTE: filler legalization only legalizes movable unconnected cells (fillers)
-        logger.info("Start Filler Legalization...")
+        #logger.info("Start Filler Legalization...")
         gpudp.fillerLegalization(lg_rawdb)
-        logger.info("Start checking...")
+        #logger.info("Start checking...")
         if not lg_rawdb.check(get_ori_scale_factor(data)):
             logger.error("Check failed in Greedy + Filler Legalization.")
-        logger.info("Finish Greedy + Filler Legalization. Time: %.4f" % (time.time() - gl_time))
-    else:
-        logger.info("Finish Greedy Legalization. Time: %.4f" % (time.time() - gl_time))
+        #logger.info("Finish Greedy + Filler Legalization. Time: %.4f" % (time.time() - gl_time))
+    # else:
+        #logger.info("Finish Greedy Legalization. Time: %.4f" % (time.time() - gl_time))
 
     # # Commit result
     # commit_to_node_pos(node_pos, data, lg_rawdb)
@@ -413,31 +413,31 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     # info = (-1, 0, data.design_name)
     # draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args, base_size=4096)
 
-    logger.info("Start running Abacus Legalization...")
+    #logger.info("Start running Abacus Legalization...")
     al_time = time.time()
     gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
-    logger.info("Start checking...")
+    #logger.info("Start checking...")
     max_num_iter = 3
     for i in range(max_num_iter):
         if not lg_rawdb.check(get_ori_scale_factor(data)):
             logger.error("Check failed in Abacus Legalization")
-            logger.info("Start running Greedy Legalization for final refinement (iter %d/%d)..." % (i+1, max_num_iter))
+            #logger.info("Start running Greedy Legalization for final refinement (iter %d/%d)..." % (i+1, max_num_iter))
             gpudp.greedyLegalization(lg_rawdb, num_bins_x, num_bins_y, True)
-            logger.info("Start checking...")
+            #logger.info("Start checking...")
             if not lg_rawdb.check(get_ori_scale_factor(data)):
                 logger.error("Check failed in Greedy Legalization.")
-                logger.info("Start running Abacus Legalization for final refinement (iter %d/%d)..." % (i+1, max_num_iter))
+                #logger.info("Start running Abacus Legalization for final refinement (iter %d/%d)..." % (i+1, max_num_iter))
                 gpudp.abacusLegalization(lg_rawdb, num_bins_x, num_bins_y)
-                logger.info("Start checking...")
+                #logger.info("Start checking...")
 
     lg_rawdb.commit()
 
     # Commit result
     commit_to_node_pos(node_pos, data, lg_rawdb)
     torch.cuda.synchronize(node_pos.device)
-    logger.info("***** Finish Legalization, HPWL: %.6E Time: %.4f *****" % (
-        get_obj_hpwl(node_pos, data, args).item(), time.time() - gl_time
-    ))
+    #logger.info("***** Finish Legalization, HPWL: %.6E Time: %.4f *****" % (
+    #     get_obj_hpwl(node_pos, data, args).item(), time.time() - gl_time
+    # ))
 
     del lg_rawdb
 
@@ -487,30 +487,30 @@ def run_dp(node_pos: torch.Tensor, data: PlaceData, args, logger):
     scalar = compute_scalar(get_ori_scale_factor(data))
 
     def dp_handler(dp_func, func_name, *func_args):
-        logger.info("Start running %s..." % func_name)
+        #logger.info("Start running %s..." % func_name)
         start_time = time.time()
         if scalar != 1.0:
             # NOTE: we assume site_width is integer, so 1 / scalar should be an integer
-            logger.info("scale dp_rawdb by %g" % round(1.0 / scalar))
+            #logger.info("scale dp_rawdb by %g" % round(1.0 / scalar))
             dp_rawdb.scale(round(1.0 / scalar), True)
         dp_func(dp_rawdb, *func_args)
         if scalar != 1.0:
-            logger.info("scale dp_rawdb back by %g" % scalar)
+            #logger.info("scale dp_rawdb back by %g" % scalar)
             dp_rawdb.scale(scalar, False)
         # commit lpos for legality check
         torch.cuda.synchronize(node_pos.device)
-        logger.info("Start checking...")
+        #logger.info("Start checking...")
         if not dp_rawdb.check(get_ori_scale_factor(data)):
             dp_rawdb.rollback()
             logger.error("Check failed in %s. Rollback to previous DP iteration." % func_name)
             return
-        logger.info("Check Pass. Commit solution...")
+        #logger.info("Check Pass. Commit solution...")
         # update dp_rawdb for next step dp_func and update the final solution
         dp_rawdb.commit()
         commit_to_node_pos(node_pos, data, dp_rawdb)
-        logger.info("***** Finish %s, HPWL: %.6E Time: %.4f *****" % (
-            func_name, get_obj_hpwl(node_pos, data, args).item(), time.time() - start_time
-        ))
+        #logger.info("***** Finish %s, HPWL: %.6E Time: %.4f *****" % (
+        #     func_name, get_obj_hpwl(node_pos, data, args).item(), time.time() - start_time
+        # ))
     
     dp_handler(gpudp.kReorder, "K-Reorder 1", num_bins_x, num_bins_y, kr_K, kr_iter)
     dp_handler(gpudp.independentSetMatching, "Independent Set Match", num_bins_x, num_bins_y, ism_bs, ism_set, ism_iter)
@@ -538,30 +538,30 @@ def run_dp_local(node_pos: torch.Tensor, data: PlaceData, args, logger, displace
     # scalar = 1.0
 
     def dp_handler(dp_func, func_name, *func_args):
-        logger.info("Start running %s..." % func_name)
+        #logger.info("Start running %s..." % func_name)
         start_time = time.time()
         if scalar != 1.0:
             # NOTE: we assume site_width is integer, so 1 / scalar should be an integer
-            logger.info("scale dp_rawdb by %g" % round(1.0 / scalar))
+            #logger.info("scale dp_rawdb by %g" % round(1.0 / scalar))
             dp_rawdb.scale(round(1.0 / scalar), True)
         dp_func(dp_rawdb, *func_args)
         if scalar != 1.0:
-            logger.info("scale dp_rawdb back by %g" % scalar)
+            #logger.info("scale dp_rawdb back by %g" % scalar)
             dp_rawdb.scale(scalar, False)
         # commit lpos for legality check
         torch.cuda.synchronize(node_pos.device)
-        logger.info("Start checking...")
+        #logger.info("Start checking...")
         if not dp_rawdb.check(get_ori_scale_factor(data)):
             dp_rawdb.rollback()
             logger.error("Check failed in %s. Rollback to previous DP iteration." % func_name)
             return
-        logger.info("Check Pass. Commit solution...")
+        #logger.info("Check Pass. Commit solution...")
         # update dp_rawdb for next step dp_func and update the final solution
         dp_rawdb.commit()
         commit_to_node_pos(node_pos, data, dp_rawdb)
-        logger.info("***** Finish %s, HPWL: %.6E Time: %.4f *****" % (
-            func_name, get_obj_hpwl(node_pos, data, args).item(), time.time() - start_time
-        ))
+        #logger.info("***** Finish %s, HPWL: %.6E Time: %.4f *****" % (
+        #     func_name, get_obj_hpwl(node_pos, data, args).item(), time.time() - start_time
+        # ))
     
     dp_handler(gpudp.kReorder, "K-Reorder 1", num_bins_x, num_bins_y, kr_K, kr_iter)
     dp_handler(gpudp.globalSwap, "Global Swap", num_bins_x // 2, num_bins_y // 2, gs_bs, gs_iter, displacement_ratio)
@@ -575,7 +575,7 @@ def run_dp_route_opt(node_pos: torch.Tensor, gpdb, rawdb, ps, data: PlaceData, a
     # NOTE: we suppose M1's prefer routing direction is 0 (horizontal)
     if ps.enable_route and gpdb.m1direction() == 0:
         func_name = "PA-Refine"
-        logger.info("Start running %s" % func_name)
+        #logger.info("Start running %s" % func_name)
         start_time = time.time()
         node_pos_bk = node_pos.clone()
         mov_lhs, mov_rhs = data.movable_index
@@ -610,9 +610,9 @@ def run_dp_route_opt(node_pos: torch.Tensor, gpdb, rawdb, ps, data: PlaceData, a
             logger.error("Check failed in %s. Rollback to previous DP iteration." % func_name)
             node_pos[mov_lhs:mov_rhs].data.copy_(node_pos_bk[mov_lhs:mov_rhs])
 
-        logger.info("***** Finish %s, HPWL: %.6E Time: %.4f *****" % (
-            func_name, get_obj_hpwl(node_pos, data, args).item(), time.time() - start_time
-        ))
+        #logger.info("***** Finish %s, HPWL: %.6E Time: %.4f *****" % (
+        #     func_name, get_obj_hpwl(node_pos, data, args).item(), time.time() - start_time
+        # ))
 
     return node_pos
 
@@ -629,13 +629,13 @@ def write_placement(node_pos, gpdb, id, data: PlaceData, args, logger, inplace_c
         os.makedirs(os.path.dirname(prefix))
     start_write_time = time.time()
     # if args.write_global_placement and (data.dataset_format == "bookshelf" or args.write_placement_format == "bookshelf"):
-    #     logger.info("Use python to generate .pl file")
+    #     #logger.info("Use python to generate .pl file")
     #     data.write_pl(node_pos, prefix)
     # else:
     commit_node_pos_to_gpdb(node_pos, gpdb, data)
     user_format = args.write_placement_format
     gpdb.write_placement(prefix, user_format, inplace_changes)
-    logger.info("Write placement in %s. Time: %.4f" % (prefix, time.time() - start_write_time))
+    #logger.info("Write placement in %s. Time: %.4f" % (prefix, time.time() - start_write_time))
     return prefix
 
 def external_detail_placement(input_file, data: PlaceData, args, logger, eval_mode=True, dp_engine_name=None):
@@ -664,7 +664,7 @@ def external_detail_placement(input_file, data: PlaceData, args, logger, eval_mo
             target_density_cmd = " -util %f" % (args.target_density)
         cmd = "%s -aux %s -loadpl %s %s -out %s -noglobal %s" % (
             dp_engine, aux_input, input_file, target_density_cmd, dp_out_file, eval_flag)
-        logger.info(cmd)
+        #logger.info(cmd)
         # os.system(cmd)
         dp_start_time = time.time()
         output = os.popen(cmd).read()
@@ -699,7 +699,7 @@ def external_detail_placement(input_file, data: PlaceData, args, logger, eval_mo
         cmd += "rm -rf %s/dat ; " % (os.path.dirname(dp_out_file))
         cmd += "rm -rf %s/*.plt ; " % (os.path.dirname(dp_out_file))
         cmd += "rm -rf %s ; " % ("log_result.txt")
-        logger.info("%s" % (cmd))
+        #logger.info("%s" % (cmd))
         dp_start_time = time.time()
         output = os.popen(cmd).read()
         dp_end_time = time.time()
@@ -728,30 +728,30 @@ def external_detail_placement(input_file, data: PlaceData, args, logger, eval_mo
         cmd += "mv rippedp_out.def %s.rippledp.def ; " % (dp_out_file)
         if eval_mode:
             logger.warning("RippleDP cannot support eval mode. Please Check.")
-        logger.info("%s" % (cmd))
+        #logger.info("%s" % (cmd))
         dp_start_time = time.time()
         output = os.system(cmd)
         dp_end_time = time.time()
     else:
         raise NotImplementedError("DP Engine %s for %s format unsupported" % (dp_engine_name, data.dataset_format))
     if eval_mode:
-        logger.info("Finish external detailed placer validation. Time: %.2f seconds" %
-                        (dp_end_time - dp_start_time))
+        #logger.info("Finish external detailed placer validation. Time: %.2f seconds" %
+                        # (dp_end_time - dp_start_time))
         os.system("rm -rf %s.ntup.def" % dp_out_file)
-    else:
-        logger.info("Finish external detailed placement. LG+DP Time: %.2f seconds" %
-                        (dp_end_time - dp_start_time))
-        logger.info("After DP, HPWL: %.6E | Displacement: %.6E" % (dp_hpwl, dp_displacement))
-        logger.info("Write detail placement in %s" % dp_out_file)
+    # else:
+        #logger.info("Finish external detailed placement. LG+DP Time: %.2f seconds" %
+                        # (dp_end_time - dp_start_time))
+        #logger.info("After DP, HPWL: %.6E | Displacement: %.6E" % (dp_hpwl, dp_displacement))
+        #logger.info("Write detail placement in %s" % dp_out_file)
     # del gpdb, rawdb
-    # logger.info("Evaluating detail placement result...")
+    # #logger.info("Evaluating detail placement result...")
     # params = find_design_params(args, logger, dp_out_file)
     # data, rawdb, gpdb = load_dataset(args, logger, params)
     # data = data.to(device).preprocess()
     # hpwl = get_obj_hpwl(data.node_pos, data, args).item()
     # info = (iteration + 1, hpwl, data.design_name)
     # draw_fig_with_cairo_cpp(data.node_pos, data.node_size, data, info, args)
-    # logger.info("After DP, HPWL: %.6E" % hpwl)
+    # #logger.info("After DP, HPWL: %.6E" % hpwl)
 
     dp_time = dp_end_time - dp_start_time if dp_end_time is not None else 0.0
 
@@ -777,9 +777,9 @@ def default_detail_placement(node_pos, gpdb, rawdb, ps, data: PlaceData, args, l
     torch.cuda.synchronize(node_pos.device)
     node_pos = run_dp_route_opt(node_pos, gpdb, rawdb, ps, data, args, logger)
     dp_end_time = time.time()
-    logger.info("Finish detailed placement. LG Time: %.4f DP Time: %.4f LG+DP Time: %.4f" % (
-        lg_end_time - lg_start_time, dp_end_time - dp_start_time, dp_end_time - lg_start_time
-    ))
+    #logger.info("Finish detailed placement. LG Time: %.4f DP Time: %.4f LG+DP Time: %.4f" % (
+        # lg_end_time - lg_start_time, dp_end_time - dp_start_time, dp_end_time - lg_start_time
+    # ))
     # Evaluate
     dp_hpwl = get_obj_hpwl(node_pos, data, args).item()
     dp_displacement = 0
@@ -788,7 +788,7 @@ def default_detail_placement(node_pos, gpdb, rawdb, ps, data: PlaceData, args, l
     info = ("%d_dp" % (ps.iter + 1), dp_hpwl, data.design_name)
     if args.draw_placement:
         draw_fig_with_cairo_cpp(node_pos, data.node_size, data, info, args)
-    logger.info("After DP, HPWL: %.6E | Displacement: %.6E" % (dp_hpwl, dp_displacement))
+    #logger.info("After DP, HPWL: %.6E | Displacement: %.6E" % (dp_hpwl, dp_displacement))
 
     lg_time = lg_end_time - lg_start_time
     dp_time = dp_end_time - dp_start_time
@@ -818,7 +818,7 @@ def detail_placement_main(node_pos, gpdb, rawdb, ps, data: PlaceData, args, logg
     args.detail_placement = False if args.legalization is False else args.detail_placement
 
     if args.detail_placement or args.legalization:
-        logger.info("------- Start DP -------")
+        #logger.info("------- Start DP -------")
         if args.dp_engine in ["ntuplace3", "ntuplace4dr", "rippledp"]:
             # use external engine to perform lg/dp and write solution
             dp_hpwl, top5overflow, dp_time = external_detail_placement(
@@ -834,15 +834,15 @@ def detail_placement_main(node_pos, gpdb, rawdb, ps, data: PlaceData, args, logg
                 dp_prefix = write_placement(node_pos, gpdb, f"dp{suffix}", data, args, logger, inplace_changes=args.gate_sizing_inplace_changes)
                 dp_out_file = dp_prefix + post_fix
                 if args.eval_by_external:
-                    logger.info("Eval solution by external DetailedPlacer.")
+                    #logger.info("Eval solution by external DetailedPlacer.")
                     if args.eval_engine != "ntuplace3" and data.dataset_format == "bookshelf":
                         logger.warning("Use ntuplace3 instead of %s to eval bookshelf format" % args.eval_engine)
                         args.eval_engine = "ntuplace3"
                     ext_dp_hpwl, top5overflow, _ = external_detail_placement(
                         dp_out_file, data, args, logger, eval_mode=True, dp_engine_name=args.eval_engine
                     )
-                    logger.info("External engine evaluated DP HPWL: %.6E Top-5 OVFL: %.2f" % 
-                        (ext_dp_hpwl, top5overflow))
+                    #logger.info("External engine evaluated DP HPWL: %.6E Top-5 OVFL: %.2f" % 
+                        # (ext_dp_hpwl, top5overflow))
                     dp_hpwl = ext_dp_hpwl
         else:
             raise NotImplementedError("DP Engine %s unsupported" % args.dp_engine)
