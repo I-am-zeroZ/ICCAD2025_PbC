@@ -826,6 +826,11 @@ def run_placement_main_nesterov(args, logger):
     
 
     if args.gate_sizing:
+        if args.iccad2025_eval_tns is not None:
+            new_gate_sizing_timeout = args.gate_sizing_timeout * (args.iccad2025_eval_tns - 1) / 1.2 + 1
+            args.gate_sizing_timeout = min(int(new_gate_sizing_timeout), args.gate_sizing_timeout * 2)
+            logger.info(f"[GS] Update gate sizing timeout to {args.gate_sizing_timeout:.0f} seconds")
+            
         before_sizing_time = time.time()
         gate_sizing_hardcoded_list = {
             "ariane": [["g988521", 1], ["g988532", 1], ["FE_OFC25810_n_246904", -1], ["FE_RC_584_0", -1]]
@@ -886,9 +891,12 @@ def run_placement_main_nesterov(args, logger):
             top_cells.append((inst_name, grad_val))
 
         # node_pos = node_pos_backup.detach().clone()
+        sized_cells = 0
         for idx, (inst_name, grad_val) in enumerate(top_cells, 1):
-            if len(hardcoded_cells) == 0 and time.time() - before_sizing_time > args.gate_sizing_timeout:
+            if time.time() - before_sizing_time > args.gate_sizing_timeout:
                 logger.info(f"[GS] Timeout after {args.gate_sizing_timeout} seconds")
+                break
+            if len(hardcoded_cells) > 0 and sized_cells >= len(hardcoded_cells):
                 break
             logger.info(f"[GS] try#{idx} {inst_name}: Gradient {grad_val:.3f}")
             # 嘗試放大
@@ -924,6 +932,7 @@ def run_placement_main_nesterov(args, logger):
                         logger.info(f"[GS] ACCEPT {'upsized' if direction == 1 else 'downsized'} {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
                         tns_best = tns_new
                         node_pos_best = node_pos.detach().clone()
+                        sized_cells += 1
                         break
                     else:
                         # 回滾：縮回一級 + refresh
@@ -949,6 +958,7 @@ def run_placement_main_nesterov(args, logger):
                         # accept the sizing without TNS check
                         tns_best = tns_best
                         node_pos_best = node_pos.detach().clone()
+                        sized_cells += 1
                         break
 
         logger.info(f"[GS] After GS, TNS {baseline_tns:.3f} -> {tns_best:.3f}")

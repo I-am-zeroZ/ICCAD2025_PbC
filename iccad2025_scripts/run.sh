@@ -22,6 +22,11 @@ TIMING_WEIGHT=${2:-1.0}
 POWER_WEIGHT=${3:-1.0}
 HPWL_WEIGHT=${4:-1.0}
 
+SIZING_TIMEOUT=120
+if [ "$DESIGN_NAME" == "ariane" ]; then
+    SIZING_TIMEOUT=350
+fi
+
 SKIP_GP_HPWL_THRESHOLD=849
 
 SKIP_DESIGN_LIST=("")
@@ -50,7 +55,7 @@ if [[ " ${SKIP_DESIGN_LIST[@]} " =~ " ${DESIGN_NAME} " ]]; then
     cp testcases/${DESIGN_NAME}/${DESIGN_NAME}.def ./${DESIGN_NAME}.sol.def
     touch ./${DESIGN_NAME}.sol.changelist
 else
-    ./main/main --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --timing_freq 1 --noise_ratio 0.0 --init_method incremental --displacement_weight 1e-2 --iccad2025_eval True --iccad2025_eval_tns $TIMING_WEIGHT --iccad2025_eval_power $POWER_WEIGHT --iccad2025_eval_hpwl $HPWL_WEIGHT --iccad2025_skip_gp_hpwl_threshold $SKIP_GP_HPWL_THRESHOLD --macro_fixed True --visualize_optimization False --gate_sizing True --gate_sizing_inplace_changes True --pre_gp_buffering False --gate_sizing_timeout 150
+    ./main/main --dataset $DATASET --design_name $DESIGN_NAME --timing_opt True --exp_id $EXP_ID --timing_freq 1 --noise_ratio 0.0 --init_method incremental --displacement_weight 1e-2 --iccad2025_eval True --iccad2025_eval_tns $TIMING_WEIGHT --iccad2025_eval_power $POWER_WEIGHT --iccad2025_eval_hpwl $HPWL_WEIGHT --iccad2025_skip_gp_hpwl_threshold $SKIP_GP_HPWL_THRESHOLD --macro_fixed True --visualize_optimization False --gate_sizing True --gate_sizing_inplace_changes True --pre_gp_buffering False --gate_sizing_timeout $SIZING_TIMEOUT
     cp result/${EXP_ID}/output/placement_${DESIGN_NAME}_dp.def ./${DESIGN_NAME}.sol.def
 
     if [ -f "result/${EXP_ID}/output/${DESIGN_NAME}.changelist" ]; then

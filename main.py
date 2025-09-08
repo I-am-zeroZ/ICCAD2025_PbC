@@ -86,7 +86,7 @@ def get_option():
     # gate sizing params
     parser.add_argument('--gate_sizing', type=str2bool, default=False, help='perform gate sizing')
     parser.add_argument('--gate_sizing_inplace_changes', type=str2bool, default=True, help='perform gate sizing inplace changes')
-    parser.add_argument('--gate_sizing_top_k', type=int, default=20, help='top k cells to perform gate sizing')
+    parser.add_argument('--gate_sizing_top_k', type=int, default=64, help='top k cells to perform gate sizing')
     parser.add_argument('--gate_sizing_timeout', type=int, default=120, help='timeout for gate sizing')
     # pre-gp buffering params
     parser.add_argument('--pre_gp_buffering', type=str2bool, default=False, help='perform pre-gp buffering')
