@@ -852,7 +852,7 @@ def run_placement_main_nesterov(args, logger):
         home_dir = os.getcwd()
         res_root = os.path.join(args.result_dir, args.exp_id)
         dp_def = os.path.join(res_root, args.output_dir, "%s_%s_%s" %(args.output_prefix, args.design_name, "dp")) + ".def"
-        or_log0 = os.path.join(res_root, "output", "openroad_baseline.log")
+        or_log0 = os.path.join(res_root, "log", "openroad_baseline.log")
         rc0, tns_best, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_log0)
         baseline_tns = tns_best
         node_pos_best = node_pos.detach().clone()
