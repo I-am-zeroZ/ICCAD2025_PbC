@@ -980,6 +980,11 @@ def run_placement_main_nesterov(args, logger):
                     if found and direction == direction_:
                         logger.info(f"[GS] try#{idx} ACCEPT {'upsized' if direction == 1 else 'downsized'} {inst_name} (in hardcoded list)")
                         # accept the sizing without TNS check
+                        if direction == 1:
+                            gate_sizer.increase_cell_size(inst_name)
+                        else:
+                            gate_sizer.decrease_cell_size(inst_name)
+                        data = gate_sizer.refresh_gpdb_data(args, logger, device)
                         tns_best = tns_best
                         node_pos_best = node_pos.detach().clone()
                         sized_cells += 1
