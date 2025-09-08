@@ -679,12 +679,14 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
 def run_placement_main_nesterov(args, logger):
     total_start = time.time()
     params = find_design_params(args, logger)
-    insta_input_path = params["insta_input_path"]
-    design_name = params["design_name"]
-    # initialization of INSTA
-    insta = INSTA()
-    insta.do_set_insta_path(insta_input_path, design_name)
-    insta.do_initialization()
+
+    if args.gate_sizing:
+        insta_input_path = params["insta_input_path"]
+        design_name = params["design_name"]
+        # initialization of INSTA
+        insta = INSTA()
+        insta.do_set_insta_path(insta_input_path, design_name)
+        insta.do_initialization()
     
     data, rawdb, gpdb = load_dataset(args, logger, params)
     device = torch.device(
@@ -830,24 +832,19 @@ def run_placement_main_nesterov(args, logger):
     # if args.timing_opt:
     #     wns_early_gp, tns_early_gp, wns_late_gp, tns_late_gp = timing_eval_func(node_pos)
     
-    cell_arcs_df, net_arcs_df = gputimer.get_arc_df()
-    success = insta.update_placement(cell_arcs_df, net_arcs_df)
-    if not success:
-        logger.error("INSTA placement update failed")
-        return None
-    insta.do_diff_propagation(plot=False)
-    (-insta.tns).backward()
-    insta.do_extract_arc_grads()
-    # if args.gate_sizing:
-    #     log_inst_fanout_and_grad(
-    #         data, insta, logger,
-    #         csv_path=f"{args.design_name}_fanout_type_grad.csv",
-    #         gate_sizer=data.gate_sizer
-    #     )
 
-    node_pos_back_up = node_pos.detach().clone()
-    
     if args.gate_sizing:
+        cell_arcs_df, net_arcs_df = gputimer.get_arc_df()
+        success = insta.update_placement(cell_arcs_df, net_arcs_df)
+        if not success:
+            logger.error("INSTA placement update failed")
+            return None
+        insta.do_diff_propagation(plot=False)
+        (-insta.tns).backward()
+        insta.do_extract_arc_grads()
+
+        node_pos_back_up = node_pos.detach().clone()
+    
         # 先做一次 DP 產生 baseline dp.def
         node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
             node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
@@ -857,10 +854,11 @@ def run_placement_main_nesterov(args, logger):
         res_root = os.path.join(args.result_dir, args.exp_id)
         dp_def = os.path.join(res_root, args.output_dir, "%s_%s_%s" %(args.output_prefix, args.design_name, "dp")) + ".def"
         or_log0 = os.path.join(res_root, "output", "openroad_baseline.log")
-        rc0, tns_best, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_log0)  # 你的 eval 函式
+        rc0, tns_best, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_log0)
+        baseline_tns = tns_best
         node_pos_best = node_pos.detach().clone()
         
-        logger.info(f"[GS] Baseline TNS = {tns_best:.3f}")
+        logger.info(f"[GS] Baseline TNS = {baseline_tns:.3f}")
         
       
         gradient_list = []
@@ -911,7 +909,7 @@ def run_placement_main_nesterov(args, logger):
             # 判斷接受/回滾（TNS 越大越好）
             if tns_new > tns_best + 1e-6:
                 tns_best = tns_new
-                logger.info(f"[GS] ACCEPT {inst_name}, new TNS = {tns_best:.3f}")
+                logger.info(f"[GS] ACCEPT {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
                 node_pos_best = node_pos.detach().clone()
             else:
                 # 回滾：縮回一級 + refresh
@@ -920,7 +918,7 @@ def run_placement_main_nesterov(args, logger):
                 data = gate_sizer.refresh_gpdb_data(args, logger, device)
                 logger.info(f"[GS] REJECT {inst_name}, rollback")
 
-        logger.info("tns_best=" + str(tns_best)) 
+        logger.info(f"[GS] After GS, TNS {baseline_tns:.3f} -> {tns_best:.3f}")
         
 
     if args.gate_sizing:
@@ -931,8 +929,9 @@ def run_placement_main_nesterov(args, logger):
         node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
             node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
         )
-        logger.info("Initial HPWL: %d | After DP, HPWL: %d" % (int(init_hpwl*54), int(dp_hpwl*54)))
+        logger.info("Initial HPWL: %d | After DP, HPWL: %d" % (int(init_hpwl), int(dp_hpwl)))
         
+    # Skip final evaluation for faster speed
     if args.timing_opt and not args.iccad2025_eval:
         wns_early_dp, tns_early_dp, wns_late_dp, tns_late_dp = timing_eval_func(node_pos)
     iteration += 1
