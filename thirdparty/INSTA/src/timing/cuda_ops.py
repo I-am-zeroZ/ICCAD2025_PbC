@@ -40,7 +40,7 @@ def cuda_arrival_propagate_pocv(
         cellId_2_deltas: Optional[torch.Tensor] = None,
         Gid_2_cellId: Optional[torch.Tensor] = None,
         sigma: float = 3.0,
-        log: bool = True,
+        log: bool = False,
         to_assert: bool = False,
         topK: int = 256,
         inPinMod: int = 1,

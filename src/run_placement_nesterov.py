@@ -833,6 +833,7 @@ def run_placement_main_nesterov(args, logger):
     
 
     if args.gate_sizing:
+        before_sizing_time = time.time()
         cell_arcs_df, net_arcs_df = gputimer.get_arc_df()
         success = insta.update_placement(cell_arcs_df, net_arcs_df)
         if not success:
@@ -871,7 +872,7 @@ def run_placement_main_nesterov(args, logger):
         #     logger.info(f"Pin: {pin_name}, Gradient: {grad}")
 
         # increase the size of cells with top gradients
-        top_k =10
+        top_k = args.gate_sizing_top_k
         top_cells = []
         for pin_name, grad in gradient_list_sorted[:top_k]:
             inst_name = pin_name.split('/')[0]
@@ -879,46 +880,56 @@ def run_placement_main_nesterov(args, logger):
             try: grad_val = float(getattr(grad, "item", lambda: grad)())
             except Exception: grad_val = float(grad)
             top_cells.append((inst_name, grad_val))
-                    
 
-        
         # node_pos = node_pos_back_up.detach().clone()
         for idx, (inst_name, grad_val) in enumerate(top_cells, 1):
+            if time.time() - before_sizing_time > args.gate_sizing_timeout:
+                logger.info(f"[GS] Timeout after {args.gate_sizing_timeout} seconds")
+                break
             logger.info(f"[GS] try#{idx} {inst_name}: Gradient {grad_val:.3f}")
             # 嘗試放大
-            if not gate_sizer.increase_cell_size(inst_name):
-                logger.info(f"[GS] skip {inst_name} (no larger size).")
-                continue
-
-            # 套用 sizing 更新到 DB/tensor
-            gate_sizer.commit_timing_updates()
-            data = gate_sizer.refresh_gpdb_data(args, logger, device)
-
-            
-            node_pos = node_pos_back_up.detach().clone()
-            node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
-                node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
-            )
-
-            # openroad 取 TNS
-            or_logi = os.path.join(args.result_dir, args.exp_id, "log", f"openroad_try_{idx}.log")
-            rci, tns_new, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_logi)
-            logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
-            
-            # 判斷接受/回滾（TNS 越大越好）
-            if tns_new > tns_best + 1e-6:
-                tns_best = tns_new
-                logger.info(f"[GS] ACCEPT {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
-                node_pos_best = node_pos.detach().clone()
-            else:
-                # 回滾：縮回一級 + refresh
-                gate_sizer.reset_cell_type_change(inst_name)
-                gate_sizer.commit_timing_updates()
+            for direction in [1, -1]:
+                if direction == 1:
+                    if not gate_sizer.increase_cell_size(inst_name):
+                        logger.info(f"[GS] skip {inst_name} (no larger size).")
+                        continue
+                    logger.info(f"[GS] Try upsize {inst_name}")
+                else:
+                    if not gate_sizer.decrease_cell_size(inst_name):
+                        logger.info(f"[GS] skip {inst_name} (no smaller size).")
+                        continue
+                    logger.info(f"[GS] Try downsize {inst_name}")
+                # 套用 sizing 更新到 DB/tensor
+                # gate_sizer.commit_timing_updates() # skip commit since we are not using gputimer
                 data = gate_sizer.refresh_gpdb_data(args, logger, device)
-                logger.info(f"[GS] REJECT {inst_name}, rollback")
+
+                
+                node_pos = node_pos_back_up.detach().clone()
+                node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
+                    node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
+                )
+
+                # openroad 取 TNS
+                or_logi = os.path.join(args.result_dir, args.exp_id, "log", f"openroad_try_{idx}.log")
+                rci, tns_new, _ = _openroad_eval_tns(args.design_name, dp_def, home_dir, or_logi)
+                logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
+                
+                # 判斷接受/回滾（TNS 越大越好）
+                if tns_new > tns_best + 1e-6:
+                    logger.info(f"[GS] ACCEPT {'upsized' if direction == 1 else 'downsized'} {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
+                    tns_best = tns_new
+                    node_pos_best = node_pos.detach().clone()
+                    break
+                else:
+                    # 回滾：縮回一級 + refresh
+                    gate_sizer.reset_cell_type_change(inst_name)
+                    # gate_sizer.commit_timing_updates() # skip commit since we are not using gputimer
+                    data = gate_sizer.refresh_gpdb_data(args, logger, device)
+                    logger.info(f"[GS] REJECT {inst_name}, rollback")
 
         logger.info(f"[GS] After GS, TNS {baseline_tns:.3f} -> {tns_best:.3f}")
-        
+        after_sizing_time = time.time()
+        logger.info(f"[GS] Time spent on sizing: {after_sizing_time - before_sizing_time:.1f} seconds")
 
     if args.gate_sizing:
         dp_prefix = write_placement(node_pos_best, gpdb, "dp", data, args, logger,inplace_changes=args.gate_sizing_inplace_changes)
