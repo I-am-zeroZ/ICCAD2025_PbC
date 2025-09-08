@@ -955,8 +955,11 @@ def run_placement_main_nesterov(args, logger):
                         node_pos_list = [node_pos_list[1], node_pos_list[0]]
                 for i, (rci, tns_new, _) in enumerate(re_list):
                     if tns_new > tns_best + 1e-6:
-                        node_pos_best = node_pos.detach().clone()
-                        if node_pos_list[i][1] == "_up":
+                        logger.info(f"node_pos_best got overwritten in idx: {idx}")
+                        node_pos_best = node_pos_list[i][0].detach().clone()
+                        
+                        chosen_suffix = node_pos_list[i][1]                        
+                        if chosen_suffix  == "_up":
                             direction = 1
                             gate_sizer.increase_cell_size(inst_name)
                             logger.info(f"[GS] try#{idx} ACCEPT 'upsized' {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
@@ -965,6 +968,7 @@ def run_placement_main_nesterov(args, logger):
                             gate_sizer.decrease_cell_size(inst_name)
                             logger.info(f"[GS] try#{idx} ACCEPT 'downsized' {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
                         tns_best = tns_new
+                        
                         # os.rename(dp_def+node_pos_list[i][1]+".def", dp_def+".def")
                     else:
                         # remove the dp_def
@@ -986,6 +990,7 @@ def run_placement_main_nesterov(args, logger):
                             gate_sizer.decrease_cell_size(inst_name)
                         data = gate_sizer.refresh_gpdb_data(args, logger, device)
                         tns_best = tns_best
+                        logger.info(f"node_pos_best got overwritten in idx: {idx}")
                         node_pos_best = node_pos.detach().clone()
                         sized_cells += 1
                         break
