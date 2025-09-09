@@ -916,20 +916,32 @@ def run_placement_main_nesterov(args, logger):
                 if hc_inst == inst_name:
                     found = True
                     break
-
-            for direction in [1, -1]: # 1: upsize, -1: downsize
-                if direction == 1:
-                    if not gate_sizer.increase_cell_size(inst_name):
-                        logger.info(f"[GS] skip {inst_name} (no larger size).")
-                        continue
+            
+            if len(hardcoded_cells) == 0:
+                dir_list = [1, -1, 2, -2] # 1: upsize, -1: downsize
+            else:
+                dir_list = [1, -1]
+            for direction in dir_list: # 1: upsize, -1: downsize
+                size_success = True
+                if direction > 0:
+                    for _ in range(direction):
+                        if not gate_sizer.increase_cell_size(inst_name):
+                            logger.info(f"[GS] skip {inst_name} (no larger size).")
+                            size_success = False
+                            break
                     logger.info(f"[GS] Try upsize {inst_name}")
-                    dir_name = "_up"
+                    dir_name = f"_up_{direction}"
                 else:
-                    if not gate_sizer.decrease_cell_size(inst_name):
-                        logger.info(f"[GS] skip {inst_name} (no smaller size).")
-                        continue
+                    for _ in range(-direction):
+                        if not gate_sizer.decrease_cell_size(inst_name):
+                            logger.info(f"[GS] skip {inst_name} (no smaller size).")
+                            size_success = False
+                            break
                     logger.info(f"[GS] Try downsize {inst_name}")
-                    dir_name = "_down"
+                    dir_name = f"_down_{-direction}"
+                if not size_success:
+                    gate_sizer.reset_cell_type_change(inst_name)
+                    continue
                 # 套用 sizing 更新到 DB/tensor
                 # gate_sizer.commit_timing_updates() # skip commit since we are not using gputimer
                 data = gate_sizer.refresh_gpdb_data(args, logger, device)
@@ -947,26 +959,24 @@ def run_placement_main_nesterov(args, logger):
             if len(hardcoded_cells) == 0:
                 or_logi = os.path.join(args.result_dir, args.exp_id, "log", f"openroad_try_{idx}")
                 re_list = _openroad_eval_tns(node_pos_list, args.design_name, dp_def, home_dir, or_logi)
-                if len(re_list) == 2:
-                    tns_0 = re_list[0][1]
-                    tns_1 = re_list[1][1]
-                    if tns_1 > tns_0:
-                        re_list = [re_list[1], re_list[0]]
-                        node_pos_list = [node_pos_list[1], node_pos_list[0]]
                 for i, (rci, tns_new, _) in enumerate(re_list):
                     if tns_new > tns_best + 1e-6:
                         logger.info(f"node_pos_best got overwritten in idx: {idx}")
                         node_pos_best = node_pos_list[i][0].detach().clone()
-                        
-                        chosen_suffix = node_pos_list[i][1]                        
-                        if chosen_suffix  == "_up":
-                            direction = 1
-                            gate_sizer.increase_cell_size(inst_name)
-                            logger.info(f"[GS] try#{idx} ACCEPT 'upsized' {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
+
+                        chosen_suffix = node_pos_list[i][1]
+                        if chosen_suffix.startswith("_up"):
+                            direction = int(chosen_suffix.split("_")[-1])
+                            gate_sizer.reset_cell_type_change(inst_name)
+                            for _ in range(direction):
+                                gate_sizer.increase_cell_size(inst_name)
+                            logger.info(f"[GS] try#{idx} ACCEPT 'upsized'*{direction} {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
                         else:
-                            direction = -1
-                            gate_sizer.decrease_cell_size(inst_name)
-                            logger.info(f"[GS] try#{idx} ACCEPT 'downsized' {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
+                            direction = -int(chosen_suffix.split("_")[-1])
+                            gate_sizer.reset_cell_type_change(inst_name)
+                            for _ in range(-direction):
+                                gate_sizer.decrease_cell_size(inst_name)
+                            logger.info(f"[GS] try#{idx} ACCEPT 'downsized'*{-direction} {inst_name}, TNS {tns_best:.3f} -> {tns_new:.3f}")
                         tns_best = tns_new
                         
                         # os.rename(dp_def+node_pos_list[i][1]+".def", dp_def+".def")
@@ -977,17 +987,19 @@ def run_placement_main_nesterov(args, logger):
                     data = gate_sizer.refresh_gpdb_data(args, logger, device)
             else:
                 for i, (node_pos, dir_name) in enumerate(node_pos_list):
-                    if dir_name == "_up":
-                        direction = 1
+                    if dir_name.startswith("_up"):
+                        direction = int(dir_name.split("_")[-1])
                     else:
-                        direction = -1
+                        direction = -int(dir_name.split("_")[-1])
                     if found and direction == direction_:
                         logger.info(f"[GS] try#{idx} ACCEPT {'upsized' if direction == 1 else 'downsized'} {inst_name} (in hardcoded list)")
                         # accept the sizing without TNS check
-                        if direction == 1:
-                            gate_sizer.increase_cell_size(inst_name)
+                        if direction > 0:
+                            for _ in range(direction):
+                                gate_sizer.increase_cell_size(inst_name)
                         else:
-                            gate_sizer.decrease_cell_size(inst_name)
+                            for _ in range(-direction):
+                                gate_sizer.decrease_cell_size(inst_name)
                         data = gate_sizer.refresh_gpdb_data(args, logger, device)
                         tns_best = tns_best
                         logger.info(f"node_pos_best got overwritten in idx: {idx}")
