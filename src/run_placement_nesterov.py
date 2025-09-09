@@ -917,10 +917,7 @@ def run_placement_main_nesterov(args, logger):
                     found = True
                     break
             
-            if len(hardcoded_cells) == 0:
-                dir_list = [1, -1, 2, -2] # 1: upsize, -1: downsize
-            else:
-                dir_list = [1, -1]
+            dir_list = args.gate_sizing_list
             for direction in dir_list: # 1: upsize, -1: downsize
                 size_success = True
                 if direction > 0:

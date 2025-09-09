@@ -155,6 +155,9 @@ def main():
     args = get_option()
     logger = setup_logger(args, sys.argv)
 
+    if args.gate_sizing:
+        args.gate_sizing_list = [1, -1, 2, -2]
+
     if args.iccad2025_eval:
         if args.iccad2025_eval_tns is None:
             logger.warning("iccad2025_eval_tns is not set, using default value 1.0")

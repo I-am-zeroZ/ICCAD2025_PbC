@@ -153,6 +153,7 @@ def setup_design_args(args):
         args.num_bin_x, args.num_bin_y = 512, 512
         args.target_density = 0.55
     elif args.design_name in ["ariane"]:
+        args.gate_sizing_list = [1, -1]
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 0.95
     elif args.design_name in ["ac97_top"]:
