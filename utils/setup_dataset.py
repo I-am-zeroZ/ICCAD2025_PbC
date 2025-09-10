@@ -160,9 +160,14 @@ def setup_design_args(args):
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 1.0
     elif args.design_name in ["aes"]:
+        args.density_weight = 1e-5
+        args.timing_start_iter = 10
+        args.gate_sizing_list = [1, -1]
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 1.0
     elif args.design_name in ["aes_cipher_top"]:
+        args.density_weight = 1e-5
+        args.timing_start_iter = 10
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 1.0
     elif args.design_name in ["des"]:
