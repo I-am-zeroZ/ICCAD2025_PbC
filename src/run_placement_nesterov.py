@@ -202,7 +202,7 @@ def _openroad_eval_tns(node_pos_list, design_name: str, def_file: str, home_dir:
     """Run OpenROAD eval_def.tcl and parse 'tns <value>'."""
     eval_script = get_pyinstall_path("src/core/iccad2025_eval_timing.tcl")
     procs = []
-    for node_pos, dir_name in node_pos_list:
+    for node_pos, dir_name, dp_hpwl in node_pos_list:
         def_file_local = f"{def_file}{dir_name}.def"
         cmd = ["bash", "-lc", f"DESIGN_NAME={design_name} DEF={def_file_local} HWA={home_dir} openroad {eval_script} -exit"]
         proc = subprocess.Popen(cmd, cwd=home_dir, stdout=subprocess.PIPE,
@@ -326,6 +326,7 @@ def global_placement_main(gpdb, rawdb, ps: ParamScheduler, data: PlaceData, args
     # Update weight for ICCAD 2025 evaluation
     if args.iccad2025_eval:
         timing_wl_scale = args.iccad2025_eval_hpwl / args.iccad2025_eval_tns
+        logger.info("ps.timing weight=%.4f" % ps.timing_wl_weight)
         if timing_wl_scale >= 10.0:
             new_timing_wl_weight = ps.timing_wl_weight / (timing_wl_scale / 2)
             logger.info("Update timing weight for ICCAD 2025 evaluation, timing_wl_weight %.4f -> %.4f" % (ps.timing_wl_weight, new_timing_wl_weight))
@@ -848,9 +849,10 @@ def run_placement_main_nesterov(args, logger):
         node_pos_backup = node_pos.detach().clone()
         
         # 先做一次 DP 產生 baseline dp.def
-        node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
+        node_pos, dp_hpwl , top5overflow, lg_time, dp_time = detail_placement_main(
             node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
         )
+        final_hpwl=dp_hpwl
         # 以 OpenROAD 解析 baseline TNS
         baseline_tns = tns_best = 0
         if len(hardcoded_cells) == 0:
@@ -858,7 +860,7 @@ def run_placement_main_nesterov(args, logger):
             res_root = os.path.join(args.result_dir, args.exp_id)
             dp_def = os.path.join(res_root, args.output_dir, "%s_%s_%s" %(args.output_prefix, args.design_name, "dp"))
             or_log0 = os.path.join(res_root, "log", "openroad_baseline")
-            ret_list = _openroad_eval_tns([(node_pos, "")], args.design_name, dp_def, home_dir, or_log0)
+            ret_list = _openroad_eval_tns([(node_pos, "",dp_hpwl)], args.design_name, dp_def, home_dir, or_log0)
             rc0, tns_best, _ = ret_list[0]
             baseline_tns = tns_best
         node_pos_best = node_pos.detach().clone()
@@ -938,13 +940,13 @@ def run_placement_main_nesterov(args, logger):
                 node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
                     node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer, dir_name
                 )
-                node_pos_list.append([node_pos, dir_name])
+                node_pos_list.append([node_pos, dir_name,dp_hpwl])
                 gate_sizer.reset_cell_type_change(inst_name)
                 if found and direction == direction_:
                     break
 
             # openroad 取 TNS
-            if len(hardcoded_cells) == 0:
+            if len(hardcoded_cells) == 0 :
                 or_logi = os.path.join(args.result_dir, args.exp_id, "log", f"openroad_try_{idx}")
                 re_list = _openroad_eval_tns(node_pos_list, args.design_name, dp_def, home_dir, or_logi)
                 if len(re_list) == 2:
@@ -953,12 +955,13 @@ def run_placement_main_nesterov(args, logger):
                     if tns_1 > tns_0:
                         re_list = [re_list[1], re_list[0]]
                         node_pos_list = [node_pos_list[1], node_pos_list[0]]
+
                 for i, (rci, tns_new, _) in enumerate(re_list):
                     if tns_new > tns_best + 1e-6:
                         logger.info(f"node_pos_best got overwritten in idx: {idx}")
                         node_pos_best = node_pos_list[i][0].detach().clone()
-                        
                         chosen_suffix = node_pos_list[i][1]                        
+                        final_hpwl = node_pos_list[i][2]
                         if chosen_suffix  == "_up":
                             direction = 1
                             gate_sizer.increase_cell_size(inst_name)
@@ -976,7 +979,7 @@ def run_placement_main_nesterov(args, logger):
                         logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
                     data = gate_sizer.refresh_gpdb_data(args, logger, device)
             else:
-                for i, (node_pos, dir_name) in enumerate(node_pos_list):
+                for i, (node_pos, dir_name,dp_hpwl) in enumerate(node_pos_list):
                     if dir_name == "_up":
                         direction = 1
                     else:
@@ -992,22 +995,25 @@ def run_placement_main_nesterov(args, logger):
                         tns_best = tns_best
                         logger.info(f"node_pos_best got overwritten in idx: {idx}")
                         node_pos_best = node_pos.detach().clone()
+                        final_hpwl = dp_hpwl
                         sized_cells += 1
                         break
 
         logger.info(f"[GS] After GS, TNS {baseline_tns:.3f} -> {tns_best:.3f}")
+        logger.info(f"[GS] After GS, HPWL {gp_hpwl:.3f} -> {final_hpwl:.3f}")
         after_sizing_time = time.time()
         logger.info(f"[GS] Time spent on sizing: {after_sizing_time - before_sizing_time:.1f} seconds")
 
     if args.gate_sizing:
         dp_prefix = write_placement(node_pos_best, gpdb, "dp", data, args, logger,inplace_changes=args.gate_sizing_inplace_changes)
+        logger.info("Initial HPWL: %d |After GP: %d| After DP, HPWL: %d" % (int(init_hpwl)*54, int(gp_hpwl)*54, int(final_hpwl)*54))
     else :
         logger.info("DP Start")
         # detail placement
         node_pos, dp_hpwl, top5overflow, lg_time, dp_time = detail_placement_main(
             node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
         )
-        logger.info("Initial HPWL: %d | After DP, HPWL: %d" % (int(init_hpwl), int(dp_hpwl)))
+        logger.info("Initial HPWL: %d | After DP, HPWL: %d" % (int(init_hpwl)*54, int(dp_hpwl)*54))
         
     # Skip final evaluation for faster speed
     if args.timing_opt and not args.iccad2025_eval:
