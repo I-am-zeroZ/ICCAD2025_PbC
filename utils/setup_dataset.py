@@ -79,7 +79,7 @@ def apply_iccad2025_rules(args):
         # guard for non-integer accidental values in start_iter
         tstart_int = int(round(tstart)) if tstart >= 1 else int(0)
         args.timing_start_iter = tstart_int
-
+        print(f"Set design params, tinit: {tinit}, disp: {disp}, dens: {dens}, tstart: {tstart_int}")
     # -------------------------
     # ac97_top
     # -------------------------
@@ -367,7 +367,25 @@ def apply_iccad2025_rules(args):
         tinit, disp, dens, tstart = _SCENARIO_PARAMS[sid]
         set_params(tinit, disp, dens, tstart)
         
-        
+    else: 
+        if r>=3.0:
+            tinit=0.05 
+            disp=0.0005
+            dens=7e-5
+            tstart=10
+            set_params(tinit, disp, dens, tstart)
+        elif r<= 1/3.0:
+            tinit=0.001
+            disp=0.005
+            dens=5e-5
+            tstart=100
+            set_params(tinit, disp, dens, tstart)
+        else:
+            tinit=0.003
+            disp=0.007
+            dens=5e-5
+            tstart=100
+            set_params(tinit, disp, dens, tstart)
 
     return args
 
@@ -480,23 +498,28 @@ def setup_design_args(args):
     elif args.design_name in ["ac97_top"]:
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 1.0
+        args.gate_sizing_timeout = 80
     elif args.design_name in ["aes"]:
         # args.density_weight = 1e-5
         # args.timing_start_iter = 10
         args.gate_sizing_list = [1, -1]
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 1.0
+        args.gate_sizing_timeout = 90
     elif args.design_name in ["aes_cipher_top"]:
         # args.density_weight = 1e-5
         # args.timing_start_iter = 10
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 1.0
+        args.gate_sizing_timeout = 160
     elif args.design_name in ["des"]:
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 1.0
+        args.gate_sizing_timeout = 170
     elif args.design_name in ["pci_bridge32"]:
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 1.0
+        args.gate_sizing_timeout = 60
     else:
         args.num_bin_x = args.num_bin_y = 1024
         args.target_density = 1.0
