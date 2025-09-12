@@ -11,7 +11,8 @@ dist/
 *.pkl
 *.json
 result/
-data/cad
+data/cad/*
+!data/cad/openRoad_eval_script/
 data/raw
 misc
 .venv/
