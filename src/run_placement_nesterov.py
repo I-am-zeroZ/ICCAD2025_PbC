@@ -865,6 +865,11 @@ def run_placement_main_nesterov(args, logger):
             baseline_tns = tns_best
         node_pos_best = node_pos.detach().clone()
         
+        # parameters for early stopping
+        early_stop_next_check = before_sizing_time + 60
+        last_tns_for_early_stop = None
+        early_stop_threshold = 0.6 / (args.iccad2025_eval_tns or 1.0)
+        
         logger.info(f"[GS] Baseline TNS = {baseline_tns:.3f}")
         insta_input_path = params["insta_input_path"]
         design_name = params["design_name"]
@@ -904,7 +909,7 @@ def run_placement_main_nesterov(args, logger):
         # node_pos = node_pos_backup.detach().clone()
         sized_cells = 0
         for idx, (inst_name, grad_val) in enumerate(top_cells, 1):
-            if time.time() - before_sizing_time > args.gate_sizing_timeout:
+            if len(hardcoded_cells) == 0 and time.time() - before_sizing_time > args.gate_sizing_timeout:
                 logger.info(f"[GS] Timeout after {args.gate_sizing_timeout} seconds")
                 break
             if len(hardcoded_cells) > 0 and sized_cells >= len(hardcoded_cells):
@@ -984,6 +989,20 @@ def run_placement_main_nesterov(args, logger):
                         # os.remove(dp_def+node_pos_list[i][1]+".def")
                         logger.info(f"[GS] try#{idx} {inst_name}: TNS {tns_best:.3f} -> {tns_new:.3f}")
                     data = gate_sizer.refresh_gpdb_data(args, logger, device)
+                    
+                    #early stop
+                    current_time = time.time()
+                    if current_time >= early_stop_next_check:
+                        if last_tns_for_early_stop is not None:
+                            rel_improve = (tns_best - last_tns_for_early_stop) / max(abs(last_tns_for_early_stop), 1e-6)
+                            if rel_improve < early_stop_threshold:
+                                logger.info(
+                                    f"[GS] Early stop after {current_time - before_sizing_time:.1f}s: ΔTNS {rel_improve*100:.2f}% < {early_stop_threshold*100:.2f}% over last 20s"
+                                )
+                                break
+                        last_tns_for_early_stop = tns_best
+                        early_stop_next_check = current_time + 20
+                        
             else:
                 for i, (node_pos, dir_name, dp_hpwl) in enumerate(node_pos_list):
                     if dir_name.startswith("_up"):
