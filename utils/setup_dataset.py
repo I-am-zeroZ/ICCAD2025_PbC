@@ -50,6 +50,95 @@ def log_design_params(logger, params: dict):
         num_items += 1
     logger.info(content)
 
+# === Add this helper near the top-level (e.g., below imports or above setup_design_args) ===
+def apply_iccad2025_rules(args):
+    """
+    Override (per design) TIMING_INIT_WEIGHT / DISPLACE_WEIGHT / DENSITY_WEIGHT / TIMING_START_ITER
+    based on ICCAD 2025 evaluation weights:
+      alpha = args.iccad2025_eval_tns
+      beta  = args.iccad2025_eval_power
+      gamma = args.iccad2025_eval_hpwl
+    """
+    # Only when ICCAD eval mode is relevant
+    if not hasattr(args, "iccad2025_eval"):
+        return args
+
+    # Fallback to 1.0 if None
+    alpha = float(args.iccad2025_eval_tns  if args.iccad2025_eval_tns  is not None else 1.0)
+    beta  = float(args.iccad2025_eval_power if args.iccad2025_eval_power is not None else 1.0)
+    gamma = float(args.iccad2025_eval_hpwl if args.iccad2025_eval_hpwl is not None else 1.0)
+
+    r = (alpha / gamma) if gamma != 0 else float("inf")
+    beta_dominant = (beta > alpha and beta > gamma)
+
+    def set_params(tinit, disp, dens, tstart):
+        args.timing_init_weight = float(tinit)
+        args.displacement_weight = float(disp)
+        args.density_weight = float(dens)
+        # guard for non-integer accidental values in start_iter
+        tstart_int = int(round(tstart)) if tstart >= 1 else int(0)
+        args.timing_start_iter = tstart_int
+
+    # -------------------------
+    # ac97_top
+    # -------------------------
+    if args.design_name == "ac97_top":
+        if beta_dominant:
+            set_params(1e-4, 7e-4, 1e-6, 100)
+        elif r > 3:
+            set_params(1e-4, 0.01, 1e-6, 50)
+        elif r < 0.1:  # r < 1/10
+            set_params(1e-4, 0.001, 1e-6, 50)
+        elif r < (1.0/3.0):
+            set_params(1e-4, 0.001, 1e-6, 50)
+        else:
+            set_params(1e-4, 0.01, 1e-6, 50)
+
+    # -------------------------
+    # aes
+    # -------------------------
+    elif args.design_name == "aes":
+        if beta_dominant:
+            set_params(5.3, 5e-4, 7e-5, 7)
+        elif r > 3:
+            set_params(5.3, 5e-4, 7e-5, 7)
+        elif r < 0.1:  # r < 1/10
+            set_params(1e-4, 0.05, 7e-5, 1)
+        elif r < (1.0/3.0):
+            set_params(1e-4, 0.07, 7e-5, 3)
+        else:
+            set_params(5.3, 5e-4, 7e-5, 7)
+
+    # -------------------------
+    # aes_cipher_top
+    # NOTE: the provided 4th values look like density weights (7e-6, 3e-6, 7e-5),
+    #       but the header says TIMING_START_ITER. I assume start_iter = 7 / 3 / 7.
+    # -------------------------
+    elif args.design_name == "aes_cipher_top":
+        if beta_dominant:
+            set_params(5.3, 500, 1e-3, 7)   # assumed start_iter=7
+        elif r > 3:
+            set_params(2.55, 10, 3e-4, 7)  # assumed start_iter=7
+        elif r < (1.0/3.0):
+            set_params(5.3, 700, 1e-3, 3)  # assumed start_iter=3
+        else:
+            set_params(2.55, 10, 3e-4, 7)  # assumed start_iter=7
+
+    # -------------------------
+    # des
+    # -------------------------
+    elif args.design_name == "des":
+        if beta_dominant:
+            set_params(5.3, 5e-4, 7e-5, 1)
+        elif r > 3:
+            set_params(5.3, 5e-4, 7e-5, 1)
+        elif r < (1.0/3.0):
+            set_params(0.01, 2e-4, 1e-3, 500)
+        else:
+            set_params(5.3, 5e-4, 7e-5, 1)
+
+    return args
+
 
 def setup_design_args(args):
     if args.design_name in ["adaptec1", "bigblue1"]:
@@ -160,14 +249,14 @@ def setup_design_args(args):
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 1.0
     elif args.design_name in ["aes"]:
-        args.density_weight = 1e-5
-        args.timing_start_iter = 10
+        # args.density_weight = 1e-5
+        # args.timing_start_iter = 10
         args.gate_sizing_list = [1, -1]
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 1.0
     elif args.design_name in ["aes_cipher_top"]:
-        args.density_weight = 1e-5
-        args.timing_start_iter = 10
+        # args.density_weight = 1e-5
+        # args.timing_start_iter = 10
         args.num_bin_x, args.num_bin_y = 1024, 1024
         args.target_density = 1.0
     elif args.design_name in ["des"]:
@@ -180,4 +269,6 @@ def setup_design_args(args):
         args.num_bin_x = args.num_bin_y = 1024
         args.target_density = 1.0
         print(f"Design {args.design_name} not found in the default settings, using default settings: num_bin_x = {args.num_bin_x}, num_bin_y = {args.num_bin_y}, target_density = {args.target_density}")
+        
+    args = apply_iccad2025_rules(args)
     return args
