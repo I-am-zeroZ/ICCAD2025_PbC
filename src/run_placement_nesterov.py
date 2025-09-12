@@ -835,10 +835,10 @@ def run_placement_main_nesterov(args, logger):
     
 
     if args.gate_sizing:
-        if args.iccad2025_eval_tns is not None:
-            new_gate_sizing_timeout = args.gate_sizing_timeout * ((args.iccad2025_eval_tns - 1) / 1.2 + 1)
-            args.gate_sizing_timeout = min(int(new_gate_sizing_timeout), args.gate_sizing_timeout * 2)
-            logger.info(f"[GS] Update gate sizing timeout to {args.gate_sizing_timeout:.0f} seconds")
+        # if args.iccad2025_eval_tns is not None:
+        #     new_gate_sizing_timeout = args.gate_sizing_timeout * ((args.iccad2025_eval_tns - 1) / 1.2 + 1)
+        #     args.gate_sizing_timeout = min(int(new_gate_sizing_timeout), args.gate_sizing_timeout * 2)
+        #     logger.info(f"[GS] Update gate sizing timeout to {args.gate_sizing_timeout:.0f} seconds")
             
         before_sizing_time = time.time()
         gate_sizing_hardcoded_list = {
@@ -866,13 +866,13 @@ def run_placement_main_nesterov(args, logger):
         node_pos_best = node_pos.detach().clone()
         
         # Early stop configuration
-        early_stop_enabled = (
-            args.iccad2025_eval_tns is not None and len(hardcoded_cells) == 0
-        )
-        early_stop_enabled = False
-        next_early_stop_time = before_sizing_time + 60  # first reference point
-        early_stop_initialized = False
-        last_tns_check = tns_best
+        # early_stop_enabled = (
+        #     args.iccad2025_eval_tns is not None and len(hardcoded_cells) == 0
+        # )
+        # early_stop_enabled = False
+        # next_early_stop_time = before_sizing_time + 60  # first reference point
+        # early_stop_initialized = False
+        # last_tns_check = tns_best
         
         logger.info(f"[GS] Baseline TNS = {baseline_tns:.3f}")
         insta_input_path = params["insta_input_path"]
@@ -1018,24 +1018,24 @@ def run_placement_main_nesterov(args, logger):
                         sized_cells += 1
                         break
             # Early stop check
-            if early_stop_enabled:
-                now = time.time()
-                if not early_stop_initialized:
-                    if now >= next_early_stop_time:
-                        early_stop_initialized = True
-                        last_tns_check = tns_best
-                        next_early_stop_time = now + 20
-                elif now >= next_early_stop_time:
-                    improvement = (tns_best - last_tns_check) / (abs(last_tns_check) + 1e-6) *100
-                    threshold = 0.6 / args.iccad2025_eval_tns
-                    if improvement < threshold:
-                        logger.info(
-                            f"[GS] Early stop after {now - before_sizing_time:.0f} seconds"
-                            f" (improvement {improvement*100:.2f}% < {threshold*100:.2f}%)"
-                        )
-                        break
-                    last_tns_check = tns_best
-                    next_early_stop_time += 20
+            # if early_stop_enabled:
+            #     now = time.time()
+            #     if not early_stop_initialized:
+            #         if now >= next_early_stop_time:
+            #             early_stop_initialized = True
+            #             last_tns_check = tns_best
+            #             next_early_stop_time = now + 20
+            #     elif now >= next_early_stop_time:
+            #         improvement = (tns_best - last_tns_check) / (abs(last_tns_check) + 1e-6) *100
+            #         threshold = 0.6 / args.iccad2025_eval_tns
+            #         if improvement < threshold:
+            #             logger.info(
+            #                 f"[GS] Early stop after {now - before_sizing_time:.0f} seconds"
+            #                 f" (improvement {improvement*100:.2f}% < {threshold*100:.2f}%)"
+            #             )
+            #             break
+            #         last_tns_check = tns_best
+            #         next_early_stop_time += 20
 
         logger.info(f"[GS] After GS, TNS {baseline_tns:.3f} -> {tns_best:.3f}")
         logger.info(f"[GS] After GS, HPWL {gp_hpwl:.3f} -> {final_hpwl:.3f}")
