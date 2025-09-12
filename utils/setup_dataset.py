@@ -367,7 +367,25 @@ def apply_iccad2025_rules(args):
         tinit, disp, dens, tstart = _SCENARIO_PARAMS[sid]
         set_params(tinit, disp, dens, tstart)
         
-        
+    else: 
+        if r>=3.0:
+            tinit=0.05 
+            disp=0.0005
+            dens=7e-5
+            tstart=10
+            set_params(tinit, disp, dens, tstart)
+        elif r<= 1/3.0:
+            tinit=0.001
+            disp=0.005
+            dens=5e-5
+            tstart=100
+            set_params(tinit, disp, dens, tstart)
+        else:
+            tinit=0.003
+            disp=0.007
+            dens=5e-5
+            tstart=100
+            set_params(tinit, disp, dens, tstart)
 
     return args
 
