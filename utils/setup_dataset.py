@@ -114,9 +114,9 @@ def apply_iccad2025_rules(args):
             else:
                 r = alpha / gamma
 
-            if r > 10:
+            if r >= 10:
                 return 1
-            if r > 3:
+            if r >= 2.0:
                 return 2
             if r < 0.1:
                 return 4
@@ -180,9 +180,9 @@ def apply_iccad2025_rules(args):
             else:
                 r = a / g
 
-            if r > 10.0:
+            if r >= 10.0:
                 return 1  # 極重 TNS
-            if r > 3.0:
+            if r >= 2.0:
                 return 2  # 重 TNS
             return 6       # Balanced
 
@@ -227,9 +227,9 @@ def apply_iccad2025_rules(args):
                 return 1      # 全由 α 主導 → 視為極重 TNS
 
             r = alpha / gamma  # 相對權重
-            if r > 10.0:
+            if r >= 10.0:
                 return 1
-            if r > 3.0:
+            if r >= 1.0:
                 return 2
             return 3  # 其餘（含 3/4/5/6 的全部情境）
         
@@ -276,9 +276,9 @@ def apply_iccad2025_rules(args):
             else:
                 r = alpha / gamma
 
-            if r > 10.0:
+            if r >= 10.0:
                 return 1  # TNS 極重
-            if r > 3.0:
+            if r >= 2.0:
                 return 2  # TNS 偏重
             if r < 0.1:
                 return 4  # WL 極重
@@ -341,9 +341,9 @@ def apply_iccad2025_rules(args):
                 return 4  # α/γ → 0：極重 WL
 
             r = a / (g + eps)  # α/γ
-            if r > 10:
+            if r >= 10:
                 return 1
-            if r > 3:
+            if r >= 2.0:
                 return 2
             if r < 0.1:
                 return 4
