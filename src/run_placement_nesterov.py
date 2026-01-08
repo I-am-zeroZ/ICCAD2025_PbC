@@ -853,6 +853,8 @@ def run_placement_main_nesterov(args, logger):
             node_pos, gpdb, rawdb, ps, data, args, logger, gate_sizer
         )
         final_hpwl=dp_hpwl
+        
+        logger.info(f"[GS] Before gate sizing, DP HPWL: {dp_hpwl:.3f}, Top5 overflow: {top5overflow:.4f}, LG time: {lg_time:.1f}s, DP time: {dp_time:.1f}s")
         # 以 OpenROAD 解析 baseline TNS
         baseline_tns = tns_best = 0
         if len(hardcoded_cells) == 0:

@@ -385,12 +385,12 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     is_high_util = (total_cell_area / die_area) > 0.999
     #logger.info("Utilization: %.2f" % (total_cell_area / die_area))
 
-    #logger.info("Start running Greedy Legalization...")
+    logger.info("Start running Greedy Legalization...")
     gl_time = time.time()
     num_bins_x, num_bins_y = 1, 64
     if not is_high_util:
         gpudp.greedyLegalization(lg_rawdb, num_bins_x, num_bins_y, True)
-    #logger.info("Start checking...")
+    logger.info("Start checking...")
     if is_high_util or not lg_rawdb.check(get_ori_scale_factor(data)):
         logger.warning("Check failed in Greedy Legalization. Re-try by Greedy + Filler Legalization.")
 
@@ -440,6 +440,8 @@ def run_lg(node_pos: torch.Tensor, data: PlaceData, args, logger):
     # ))
 
     del lg_rawdb
+    
+    logger.info("LG done.")
 
     return node_pos
 
@@ -777,9 +779,9 @@ def default_detail_placement(node_pos, gpdb, rawdb, ps, data: PlaceData, args, l
     torch.cuda.synchronize(node_pos.device)
     node_pos = run_dp_route_opt(node_pos, gpdb, rawdb, ps, data, args, logger)
     dp_end_time = time.time()
-    #logger.info("Finish detailed placement. LG Time: %.4f DP Time: %.4f LG+DP Time: %.4f" % (
-        # lg_end_time - lg_start_time, dp_end_time - dp_start_time, dp_end_time - lg_start_time
-    # ))
+    logger.info("Finish detailed placement. LG Time: %.4f DP Time: %.4f LG+DP Time: %.4f" % (
+        lg_end_time - lg_start_time, dp_end_time - dp_start_time, dp_end_time - lg_start_time
+    ))
     # Evaluate
     dp_hpwl = get_obj_hpwl(node_pos, data, args).item()
     dp_displacement = 0
